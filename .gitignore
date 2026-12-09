@@ -1,0 +1,13 @@
+# Godot / .NET
+Source/.godot/
+Source/.mono/
+Source/bin/
+Source/obj/
+*.tmp
+*.user
+
+# Ferramentas e saídas (grandes ou geradas)
+/Tools/
+Builds/
+Backups/
+Downloads/
