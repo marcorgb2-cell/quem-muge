@@ -32,8 +32,8 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 |---|---|
 | 1. Planeamento | ✅ Concluída e aprovada |
 | 2. Base do jogo | ✅ Concluída (2026-12-09, 21 testes) |
-| 3. Multiplayer | ✅ Concluída (2026-12-09, 38 testes) — à espera de aprovação para a fase 4 |
-| 4. Áudio | ⏳ Por fazer |
+| 3. Multiplayer | ✅ Concluída (2026-12-09, 38 testes) |
+| 4. Áudio | ✅ Concluída (2026-12-09, 50 testes) — à espera de aprovação para a fase 5 |
 | 5. Mecânicas | ⏳ Por fazer |
 | 6. Interface | ⏳ Por fazer |
 | 7. Testes | ⏳ Por fazer |
@@ -92,6 +92,38 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
     início automático, espectador a ver o Caçador de outro processo.
   - Guia para os amigos: `Documentation/ComoJogarComAmigos.md`.
 
+- **Fase 4 — Áudio** (12 testes novos, 1 com rede real):
+  - Voz em Opus (Concentus, C#): 48 kHz mono, blocos de 20 ms, ~24 kbps (`Shared/Audio/VoiceCodec.cs`).
+  - Gravação do som do animal no lobby (0,5 a 4 s, obrigatória para quem joga como Animal). O servidor
+    descodifica, corta o silêncio, mede a duração real e envia-a a todos. Só em memória: apagada quando o
+    jogador sai. Botões "Ouvir" para o próprio som e o dos outros.
+  - Sons dos NPCs: biblioteca de gravações por espécie e reprodução 3D com o Volume dos NPCs
+    (`Client/Audio/RecordingLibrary.cs`). Quem a dispara (NPC atingido) chega com os NPCs na fase 5.
+  - Voz por proximidade decidida pelo servidor (`Server/RoomAudio.cs`): só recebe quem está dentro do
+    raio; no lobby todos se ouvem; espectadores ouvem à volta de quem seguem e só falam entre si.
+    Som 3D no cliente (vem da posição de quem fala), com amortecedor de atraso e disfarce de perdas.
+  - Sempre ligado (predefinição) ou Pressionar para falar (tecla V, configurável); corte de ruído.
+  - Medidor do microfone (segmentos verticais amarelo → laranja → vermelho, ícone de microfone riscado
+    quando não transmite) no ecrã dos Animais, no lobby e nas definições. Linha branca = nível mínimo
+    dos desafios.
+  - Desafios de som periódicos (intervalo e tempo de resposta configuráveis): o Animal tem de fazer
+    barulho durante o tempo da sua gravação (somado, pode ser aos bocados). O volume é medido pelo
+    servidor; durante o desafio o microfone abre sozinho (Pressionar para falar não o evita).
+    Falhar destaca o Animal (feixe vermelho visível através das árvores) só para o Caçador, durante o
+    tempo configurado. Animal desligado fica isento.
+  - Definições pessoais de som (menu, lobby e Esc na partida): microfone, modo, tecla, ganho, corte de
+    ruído, volume das vozes e dos animais, teste "ouvir o meu microfone".
+  - Proteções: tamanho dos pacotes limitado, pacotes de voz inválidos ignorados, limite de 75 blocos/s
+    por jogador.
+  - Teste com 3 janelas: voz trocada entre processos, gravações recebidas por todos, desafio cumprido
+    por um Animal, falhado por outro e destaque visto pelo Caçador.
+
+### Limitações conhecidas (fase 4)
+- Testado com microfone simulado (som gerado). Ainda falta o teste com um microfone real
+  (Windows pode pedir permissão de microfone para o jogo).
+- O medidor segue a descrição do documento; será ajustado quando houver a imagem de referência.
+- A pontuação por barulho perto do Caçador (que usa o volume medido pelo servidor) é da fase 5.
+
 ### Limitações conhecidas (fase 3)
 - Expulsão bane o id da sessão: quem reabrir o jogo recebe id novo e pode voltar a entrar.
 - Se o PC que aloja o servidor fechar o jogo, a sala termina (não há migração do servidor).
@@ -105,7 +137,7 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 - As figuras do mostruário estão paradas: os NPCs com comportamento chegam na fase 5.
 
 ### Por implementar
-- Fases 4 a 7 (voz e gravações, mecânicas do Caçador/NPCs/pontuação, acabamento da interface, testes finais).
+- Fases 5 a 7 (mecânicas do Caçador/NPCs/pontuação/tempo, acabamento da interface, testes finais).
 
 ## Como testar
 

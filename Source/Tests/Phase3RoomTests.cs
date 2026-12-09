@@ -11,7 +11,7 @@ public static class Phase3RoomTests
 {
     private static (RoomManager mgr, Room room) NewRoom(bool custom = true, MatchSettings s = null, int players = 3)
     {
-        var mgr = new RoomManager(seed: 5);
+        var mgr = new RoomManager(seed: 5) { RequireRecordings = false };
         var (room, err) = mgr.Create(1, "Ana", (s ?? MatchSettings.Defaults()).ToJson(), custom);
         Assert.Equal(null, err);
         for (int id = 2; id <= players; id++) Assert.Equal(null, room.Join(id, $"J{id}"));

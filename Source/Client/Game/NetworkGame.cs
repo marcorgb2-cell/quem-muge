@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using QuemMuge.Client.Audio;
 using QuemMuge.Client.Cameras;
+using QuemMuge.Client.UI;
 using QuemMuge.Client.Net;
 using QuemMuge.Client.World;
 using QuemMuge.Shared;
@@ -26,6 +28,8 @@ public partial class NetworkGame : Node3D
 
     /// <summary>Pedido para voltar ao lobby/menu (tratado pela App).</summary>
     public event System.Action LeaveRequested;
+    public event System.Action AudioSettingsRequested;
+    public VoiceChat Voice { get; }
 
     private readonly Dictionary<int, RemoteActor> _remotes = new();
     private MatchSettings _settings;
@@ -34,10 +38,22 @@ public partial class NetworkGame : Node3D
     private Label _overlay;
     private Control _menu;
     private Button _endButton;
+    private AudioListener3D _listener;
+    private MicMeter _meter;
+    private Label _micLabel;
+    private PanelContainer _challengePanel;
+    private Label _challengeLabel;
+    private ProgressBar _challengeBar;
+    private Label _toast;
+    private double _toastUntil;
     private float _latestServerTime;
     private double _latestReceivedAt;
 
-    public NetworkGame(GameClient client) => Client = client;
+    public NetworkGame(GameClient client, VoiceChat voice)
+    {
+        Client = client;
+        Voice = voice;
+    }
 
     public override void _Ready()
     {
@@ -52,7 +68,19 @@ public partial class NetworkGame : Node3D
         BuildUi();
         Client.SnapshotReceived += OnSnapshot;
         Client.ReconnectStateChanged += UpdateOverlay;
+        Client.ChallengeFinished += OnChallengeFinished;
+        Client.ChallengeChanged += OnChallengeChanged;
+        Client.HighlightsChanged += OnHighlightsChanged;
         if (IsSpectator) _rig.SetThirdPerson(1.5f);
+
+        // Voz: cada jogador fala da sua posição; o "ouvido" está no próprio jogador.
+        _listener = new AudioListener3D { Name = "Ouvido" };
+        AddChild(_listener);
+        _listener.MakeCurrent();
+        Voice.ProximityRadius = _settings.ProximityRadius;
+        Voice.RecordingThreshold = _settings.MinSoundIntensity;
+        Voice.AnchorFor = id => _remotes.GetValueOrDefault(id);
+        Voice.EnsureMic();
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
@@ -60,6 +88,10 @@ public partial class NetworkGame : Node3D
     {
         Client.SnapshotReceived -= OnSnapshot;
         Client.ReconnectStateChanged -= UpdateOverlay;
+        Client.ChallengeFinished -= OnChallengeFinished;
+        Client.ChallengeChanged -= OnChallengeChanged;
+        Client.HighlightsChanged -= OnHighlightsChanged;
+        Voice.AnchorFor = null;
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
@@ -115,6 +147,7 @@ public partial class NetworkGame : Node3D
         int i = ids.IndexOf(SpectatingId);
         i = i < 0 ? 0 : ((i + dir) % ids.Count + ids.Count) % ids.Count;
         SpectatingId = ids[i];
+        Client.SetSpectateTarget(SpectatingId); // o espectador ouve à volta de quem está a ver
         _rig.SetThirdPerson(_remotes[SpectatingId].Height);
         UpdateHud();
     }
@@ -126,6 +159,60 @@ public partial class NetworkGame : Node3D
         foreach (var a in _remotes.Values) a.Render(serverNow, dt);
         if (IsSpectator && _remotes.TryGetValue(SpectatingId, out var target))
             _rig.Follow(target.GlobalPosition, dt);
+
+        // Ouvido no jogador (ou em quem o espectador segue), virado para onde a câmara olha.
+        Node3D ear = IsSpectator ? _remotes.GetValueOrDefault(SpectatingId) : Player;
+        var cam = GetViewport().GetCamera3D();
+        if (ear != null && cam != null)
+            _listener.GlobalTransform = new Transform3D(cam.GlobalBasis, ear.GlobalPosition + Vector3.Up * 1.2f);
+
+        UpdateAudioUi();
+    }
+
+    // ---------- Som: medidor, desafios, destaques ----------
+
+    private bool IsAnimal => Client.Me?.PlayingAs == Team.Animal;
+
+    private void UpdateAudioUi()
+    {
+        if (_meter == null) return;
+        _meter.Visible = IsAnimal;
+        _meter.Level = Voice.MeterLevel;
+        _meter.Live = Voice.MicLive;
+        string mode = Voice.Prefs.Mode == MicMode.AlwaysOn ? "Microfone: sempre ligado" : $"Microfone: mantém {InputSetup.KeyName((Key)Voice.Prefs.TalkKey)} para falar";
+        _micLabel.Text = Voice.Mic == null ? "Microfone desligado" : Voice.MicError ?? (Voice.Transmitting ? mode + " · a transmitir" : mode);
+
+        var ch = Client.Challenge;
+        _challengePanel.Visible = ch != null;
+        if (ch != null)
+        {
+            double left = System.Math.Max(0, ch.Deadline - Client.Now);
+            _challengeLabel.Text = $"DESAFIO DE SOM!  Faz barulho durante {ch.Required:0.0} s (pode ser aos bocados)  ·  {left:0} s";
+            _challengeBar.Value = ch.Required <= 0 ? 0 : ch.Progress / ch.Required * 100;
+        }
+        _toast.Visible = Time.GetTicksMsec() / 1000.0 < _toastUntil;
+        foreach (var (id, a) in _remotes) a.SetHighlighted(Client.IsHighlighted(id));
+    }
+
+    private void ShowToast(string text, Color color, float seconds = 4)
+    {
+        _toast.Text = text;
+        _toast.AddThemeColorOverride("font_color", color);
+        _toastUntil = Time.GetTicksMsec() / 1000.0 + seconds;
+    }
+
+    private void OnChallengeChanged() { }
+
+    private void OnChallengeFinished(bool ok)
+    {
+        if (ok) ShowToast("Desafio cumprido!", new Color(0.5f, 1f, 0.5f));
+        else ShowToast($"Falhaste o desafio de som: o Caçador vê-te durante {_settings.FailHighlightSec:0} s!", new Color(1f, 0.45f, 0.35f), 6);
+    }
+
+    private void OnHighlightsChanged()
+    {
+        if (Client.Me?.PlayingAs == Team.Hunter && Client.Highlights.Count > 0)
+            ShowToast("Um animal falhou o desafio de som: procura o feixe vermelho!", new Color(1f, 0.6f, 0.3f));
     }
 
     // ---------- Interface ----------
@@ -150,13 +237,55 @@ public partial class NetworkGame : Node3D
         var end = _endButton = new Button { Text = "Terminar partida (anfitrião)" };
         end.Pressed += () => { Client.EndMatch(); ShowMenu(false); };
         box.AddChild(end);
+        var audio = new Button { Text = "Definições de som" };
+        audio.Pressed += () => { ShowMenu(false); Input.MouseMode = Input.MouseModeEnum.Visible; AudioSettingsRequested?.Invoke(); };
+        box.AddChild(audio);
         var leave = new Button { Text = "Sair da sala" };
         leave.Pressed += () => LeaveRequested?.Invoke();
         box.AddChild(leave);
         ui.AddChild(panel);
         _menu = panel;
+
+        // Medidor do microfone (Animais), canto inferior esquerdo.
+        _meter = new MicMeter { Visible = false };
+        Place(_meter, Control.LayoutPreset.BottomLeft, 18, -18 - _meter.CustomMinimumSize.Y, 18 + _meter.CustomMinimumSize.X, -18);
+        _meter.Threshold = QuemMuge.Shared.Audio.AudioLevel.ToMeter(_settings.MinSoundIntensity);
+        ui.AddChild(_meter);
+        _micLabel = OutlinedLabel(Vector2.Zero);
+        Place(_micLabel, Control.LayoutPreset.BottomLeft, 74, -44, 700, -18);
+        ui.AddChild(_micLabel);
+
+        // Desafio de som (topo, ao centro).
+        _challengePanel = new PanelContainer { Visible = false };
+        var csb = new StyleBoxFlat { BgColor = new Color(0.45f, 0.08f, 0.05f, 0.88f) };
+        csb.SetCornerRadiusAll(8);
+        csb.SetContentMarginAll(12);
+        _challengePanel.AddThemeStyleboxOverride("panel", csb);
+        Place(_challengePanel, Control.LayoutPreset.CenterTop, -340, 50, 340, 120);
+        var cbox = new VBoxContainer();
+        _challengeLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
+        _challengeLabel.AddThemeFontSizeOverride("font_size", 20);
+        cbox.AddChild(_challengeLabel);
+        _challengeBar = new ProgressBar { CustomMinimumSize = new Vector2(0, 22), ShowPercentage = false };
+        cbox.AddChild(_challengeBar);
+        _challengePanel.AddChild(cbox);
+        ui.AddChild(_challengePanel);
+
+        _toast = OutlinedLabel(Vector2.Zero);
+        _toast.AddThemeFontSizeOverride("font_size", 22);
+        Place(_toast, Control.LayoutPreset.CenterTop, -400, 140, 400, 180);
+        _toast.HorizontalAlignment = HorizontalAlignment.Center;
+        _toast.Visible = false;
+        ui.AddChild(_toast);
         UpdateHud();
         UpdateOverlay();
+    }
+
+    /// <summary>Âncora + margens (em píxeis, relativas à âncora).</summary>
+    private static void Place(Control c, Control.LayoutPreset preset, float left, float top, float right, float bottom)
+    {
+        c.SetAnchorsPreset(preset);
+        c.OffsetLeft = left; c.OffsetTop = top; c.OffsetRight = right; c.OffsetBottom = bottom;
     }
 
     private static Label OutlinedLabel(Vector2 pos)

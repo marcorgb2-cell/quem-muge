@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using QuemMuge.Client.Audio;
 using QuemMuge.Client.Game;
 using QuemMuge.Client.Net;
 using QuemMuge.Client.UI;
@@ -21,11 +22,16 @@ namespace QuemMuge.Client;
 /// --qm-alojar[=personalizada], --qm-sala=&lt;nome&gt;, --qm-entrar=&lt;código&gt;[@ip[:porta]],
 /// --qm-entrar-lista, --qm-especie=&lt;id&gt;, --qm-iniciar=&lt;n.º jogadores&gt;,
 /// --qm-mover=x,y [--qm-correr], --qm-captura-em=lobby|jogo, --qm-frames=N,
-/// --qm-screenshot=&lt;png&gt;, --qm-sair-apos=&lt;segundos&gt;.
+/// --qm-screenshot=&lt;png&gt;, --qm-sair-apos=&lt;segundos&gt;,
+/// --qm-mic=som|silencio|alternado (microfone simulado), --qm-gravar (grava 2 s ao entrar no lobby),
+/// --qm-ptt (Pressionar para falar), --qm-desafio-em=&lt;s&gt; (anfitrião: força um desafio de som),
+/// --qm-calar-no-jogo (microfone simulado fica em silêncio na partida), --qm-captura-apos=&lt;s&gt;, --qm-mudo,
+/// --qm-abrir-som (abre as definições de som no lobby).
 /// </summary>
 public partial class App : Node
 {
     public GameClient Client { get; private set; }
+    public VoiceChat Voice { get; private set; }
     public GameServer HostedServer { get; private set; }
     public Profile Profile { get; private set; }
     public Node CurrentScreen { get; private set; }
@@ -54,6 +60,14 @@ public partial class App : Node
         Client.RoomChanged += OnRoomChanged;
         Client.RoomLeft += why => ShowMenu(string.IsNullOrEmpty(why) ? "" : why);
         Client.ErrorReceived += msg => { if (_menu != null) _menu.Status.Text = msg; };
+        if (_args.TryGetValue("mic", out var mic)) VoiceChat.ForcedSimulation = mic == "" ? "som" : mic;
+        if (_args.ContainsKey("ptt")) Profile.Audio.Mode = MicMode.PushToTalk;
+        Voice = new VoiceChat { Name = "Voz", Client = Client };
+        AddChild(Voice);
+        Voice.ApplyPrefs(Profile.Audio);
+        if (_args.ContainsKey("mudo")) AudioServer.SetBusMute(0, true);
+        if (_args.Count > 0) Client.ErrorReceived += msg => GD.Print("[erro do servidor] " + msg);
+        Voice.RecordingFinished += err => { if (_args.Count > 0 && err != null) GD.Print("[gravação] " + err); };
         _browser = new LanBrowser();
         ShowMenu("");
         RunAutomation();
@@ -112,10 +126,12 @@ public partial class App : Node
             menu.RefreshRequested += () => _browser.Query();
             menu.SandboxRequested += () => SetScreen(new SandboxGame { Name = "Teste" });
             menu.StopServerRequested += StopHostedServer;
+            menu.AudioSettingsRequested += () => OpenAudioSettings(menu);
             _browser.Query();
         }
         Input.MouseMode = Input.MouseModeEnum.Visible;
         _menu.Status.Text = message ?? "";
+        Voice.ReleaseMic(); // fora das salas o microfone fica desligado
     }
 
     private void OnRoomChanged()
@@ -126,15 +142,19 @@ public partial class App : Node
         {
             if (CurrentScreen is NetworkGame g && g.Client.Room?.MatchId == _shownMatch) return;
             _shownMatch = room.MatchId;
-            var game = new NetworkGame(Client);
+            var game = new NetworkGame(Client, Voice);
             game.LeaveRequested += LeaveRoom;
+            game.AudioSettingsRequested += () => OpenAudioSettings(game);
             SetScreen(game);
             AutomationOnState("jogo");
         }
         else if (CurrentScreen is not LobbyScreen)
         {
-            var lobby = new LobbyScreen(Client) { Name = "Lobby", HostAddresses = HostAddressText() };
+            var lobby = new LobbyScreen(Client, Voice) { Name = "Lobby", HostAddresses = HostAddressText() };
             lobby.LeaveRequested += LeaveRoom;
+            lobby.AudioSettingsRequested += () => OpenAudioSettings(lobby);
+            Voice.AnchorFor = null;
+            Voice.EnsureMic();
             SetScreen(lobby);
             AutomationOnState("lobby");
         }
@@ -147,6 +167,33 @@ public partial class App : Node
         Client.LeaveRoom();
         Client.Disconnect();
         ShowMenu("Saíste da sala.");
+    }
+
+    /// <summary>Abre as definições de som por cima do ecrã atual; guarda no perfil ao fechar.</summary>
+    public void OpenAudioSettings(Node over)
+    {
+        var layer = new CanvasLayer { Layer = 20 };
+        var dim = new ColorRect { Color = new Color(0, 0, 0, 0.5f) };
+        dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(dim);
+        var center = new CenterContainer();
+        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(center);
+        var panel = new AudioSettingsPanel(Voice, Profile.Audio);
+        var room = Client.Room;
+        if (room != null) panel.AudioLevelThreshold = QuemMuge.Shared.Audio.AudioLevel.ToMeter(MatchSettings.FromJson(room.SettingsJson).MinSoundIntensity);
+        center.AddChild(panel);
+        bool wasCaptured = Input.MouseMode == Input.MouseModeEnum.Captured;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        bool micWasOn = Voice.Mic != null;
+        panel.Closed += () =>
+        {
+            Profile.Save();
+            layer.QueueFree();
+            if (!micWasOn && Client.Room == null) Voice.ReleaseMic();
+            if (wasCaptured && IsInstanceValid(over) && over is NetworkGame) Input.MouseMode = Input.MouseModeEnum.Captured;
+        };
+        over.AddChild(layer);
     }
 
     // ---------- Alojar / entrar ----------
@@ -274,9 +321,17 @@ public partial class App : Node
         }
     }
 
+    private async Task ForceChallengeAfter(float seconds)
+    {
+        await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+        foreach (var room in HostedServer.Rooms.Rooms) room.Audio.StartChallengeNow(HostedServer.Now);
+    }
+
     private async Task QuitAfter(float seconds)
     {
         await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+        GD.Print($"[voz] enviados {Voice.PacketsSent} blocos; recebidos {Voice.PacketsReceived} de {Voice.SpeakersHeard.Count} jogador(es); " +
+                 $"gravações: {Voice.Recordings.All.Count}; microfone: {Voice.Mic?.Description ?? "desligado"}");
         GetTree().Quit();
     }
 
@@ -288,15 +343,33 @@ public partial class App : Node
         if (state == "lobby")
         {
             if (_args.TryGetValue("especie", out var sp)) Client.PickSpecies(sp);
+            if (_args.ContainsKey("abrir-som")) OpenAudioSettings(CurrentScreen);
+            if (_args.ContainsKey("gravar"))
+            {
+                Voice.StartRecording();
+                await ToSignal(GetTree().CreateTimer(2.2), SceneTreeTimer.SignalName.Timeout);
+                Voice.StopRecording(Voice.RecordingThreshold);
+            }
             if (_args.TryGetValue("iniciar", out var n))
             {
                 int needed = int.Parse(n, CultureInfo.InvariantCulture);
                 for (int i = 0; i < 3600 && (Client.Room?.Members.Count ?? 0) < needed; i++)
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                await ToSignal(GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
-                Client.StartMatch();
+                // Espera que os Animais tenham gravado o som (o servidor exige-o).
+                for (int i = 0; i < 1200 && Client.Room != null && Client.Room.Members.Any(m => !m.HasRecording); i++)
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                for (int tries = 0; tries < 10 && Client.Room?.Phase == RoomPhase.Lobby; tries++)
+                {
+                    await ToSignal(GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
+                    Client.StartMatch();
+                    await ToSignal(GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
+                }
             }
         }
+        if (state == "jogo" && _args.ContainsKey("calar-no-jogo") && Voice.Mic is SimulatedMicSource sim)
+            sim.Mode = SimulatedMicSource.Pattern.Silence;
+        if (state == "jogo" && HostedServer != null && _args.TryGetValue("desafio-em", out var dsec))
+            _ = ForceChallengeAfter(float.Parse(dsec, CultureInfo.InvariantCulture));
         if (state == "jogo" && _args.TryGetValue("mover", out var mv))
         {
             for (int i = 0; i < 600 && (CurrentScreen as NetworkGame)?.Player == null && !((CurrentScreen as NetworkGame)?.IsSpectator ?? true); i++)
@@ -310,8 +383,13 @@ public partial class App : Node
         }
         if (_args.TryGetValue("captura-em", out var when) && when == state && _args.TryGetValue("screenshot", out var path))
         {
-            int frames = int.Parse(_args.GetValueOrDefault("frames", "120"), CultureInfo.InvariantCulture);
-            for (int i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (_args.TryGetValue("captura-apos", out var secs))
+                await ToSignal(GetTree().CreateTimer(float.Parse(secs, CultureInfo.InvariantCulture)), SceneTreeTimer.SignalName.Timeout);
+            else
+            {
+                int frames = int.Parse(_args.GetValueOrDefault("frames", "120"), CultureInfo.InvariantCulture);
+                for (int i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            }
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             GetViewport().GetTexture().GetImage()?.SavePng(path);
             GD.Print($"Captura: {path}");

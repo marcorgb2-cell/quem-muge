@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using RandomNumberGenerator = System.Security.Cryptography.RandomNumberGenerator;
 using QuemMuge.Shared;
+using QuemMuge.Shared.Audio;
 using QuemMuge.Shared.Net;
 
 namespace QuemMuge.Server;
@@ -96,7 +97,9 @@ public partial class GameServer : Node
             // "Início manual" desligado: a partida começa sozinha quando a sala enche.
             if (!room.Settings.ManualStart && room.Phase == RoomPhase.Lobby && room.ConnectedCount >= room.Settings.MaxPlayers)
                 room.StartMatch(room.HostId, RandomNumberGenerator.GetInt32(1, int.MaxValue));
-            if (room.Update(Now))
+            bool empty = room.Update(Now);
+            FlushAudio(room);
+            if (empty)
             {
                 Rooms.Close(room);
                 _sentVersion.Remove(room);
@@ -178,9 +181,29 @@ public partial class GameServer : Node
                 }
                 return;
             }
+            case Msg.Voice:
+            {
+                ushort seq = r.UShort();
+                byte[] packet = r.Bytes(VoiceFormat.MaxPacketBytes);
+                if (room == null) return;
+                room.Audio.OnVoice(s.PlayerId, seq, packet, Now);
+                FlushAudio(room);
+                return;
+            }
+            case Msg.UploadRecording:
+            {
+                var frames = r.Frames(RecordingTools.MaxFrames, VoiceFormat.MaxPacketBytes);
+                error = room == null ? NotInRoom : room.UploadRecording(s.PlayerId, frames);
+                break;
+            }
+            case Msg.SpectateTarget:
+                room?.Audio.SetSpectateTarget(s.PlayerId, r.Int());
+                return;
             default: return;
         }
         if (error != null) Send(peerId, new PacketWriter(Msg.Error).Str(error), true);
+        if (room != null) FlushAudio(room);
+        foreach (var other in Rooms.Rooms) if (other != room) FlushAudio(other);
         BroadcastRoomChanges();
     }
 
@@ -243,6 +266,22 @@ public partial class GameServer : Node
 
     private IEnumerable<Session> ConnectedMembers(Room room) =>
         room.Members.Select(m => _byPlayer.GetValueOrDefault(m.Id)).Where(s => s != null && s.PeerId != 0);
+
+    /// <summary>Envia as mensagens de áudio pendentes da sala (gravações, voz, desafios, destaques).</summary>
+    private void FlushAudio(Room room)
+    {
+        var box = room.Audio.Outbox;
+        if (box.Count == 0) return;
+        foreach (var o in box)
+        {
+            if (o.To != 0)
+            {
+                if (_byPlayer.TryGetValue(o.To, out var target)) Send(target.PeerId, o.Packet, o.Reliable);
+            }
+            else foreach (var s in ConnectedMembers(room)) Send(s.PeerId, o.Packet, o.Reliable);
+        }
+        box.Clear();
+    }
 
     private void BroadcastRoomChanges()
     {

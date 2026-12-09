@@ -4,7 +4,7 @@ namespace QuemMuge.Client;
 
 /// <summary>
 /// Teclas do jogo, criadas em código (assim não dependem do editor). As teclas configuráveis
-/// pelo jogador (ex.: Pressionar para falar = V) passam a ser lidas das definições na fase 4/6.
+/// pelo jogador (Pressionar para falar = V por omissão) vêm das definições pessoais.
 /// </summary>
 public static class InputSetup
 {
@@ -13,6 +13,8 @@ public static class InputSetup
     public const string Left = "mover_esquerda";
     public const string Right = "mover_direita";
     public const string Run = "correr";
+    /// <summary>Pressionar para falar (tecla configurável; V por omissão).</summary>
+    public const string Talk = "falar";
 
     public static void Ensure()
     {
@@ -21,7 +23,18 @@ public static class InputSetup
         Key(Left, Godot.Key.A, Godot.Key.Left);
         Key(Right, Godot.Key.D, Godot.Key.Right);
         Key(Run, Godot.Key.Shift);
+        Key(Talk, Godot.Key.V);
     }
+
+    /// <summary>Muda a tecla de falar (definições pessoais).</summary>
+    public static void SetTalkKey(Key key)
+    {
+        if (!InputMap.HasAction(Talk)) InputMap.AddAction(Talk);
+        InputMap.ActionEraseEvents(Talk);
+        InputMap.ActionAddEvent(Talk, new InputEventKey { PhysicalKeycode = key });
+    }
+
+    public static string KeyName(Key key) => OS.GetKeycodeString(key);
 
     private static void Key(string action, params Key[] keys)
     {

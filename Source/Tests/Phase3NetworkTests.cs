@@ -5,6 +5,7 @@ using Godot;
 using QuemMuge.Client.Net;
 using QuemMuge.Server;
 using QuemMuge.Shared;
+using QuemMuge.Shared.Audio;
 using QuemMuge.Shared.Net;
 
 namespace QuemMuge.Tests;
@@ -75,6 +76,10 @@ public static class Phase3NetworkTests
         string code = host.Room.Code;
         foreach (var c in rig.Clients.Skip(1)) c.JoinRoom(code.ToLowerInvariant());
         await Until(() => rig.Clients.All(c => c.Room != null && c.Room.Members.Count == rig.Clients.Length), "todos na sala");
+        // Cada um grava o som do animal (obrigatório para iniciar desde a fase 4).
+        var rec = SyntheticSound.EncodeFrames(SyntheticSound.Moo(1f));
+        foreach (var c in rig.Clients) c.UploadRecording(rec);
+        await Until(() => rig.Clients.All(c => c.Room.Members.All(m => m.HasRecording)), "gravações feitas");
         return code;
     }
 

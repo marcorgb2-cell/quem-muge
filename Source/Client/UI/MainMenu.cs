@@ -26,6 +26,7 @@ public partial class MainMenu : Control
     public event Action RefreshRequested;
     public event Action SandboxRequested;
     public event Action StopServerRequested;
+    public event Action AudioSettingsRequested;
 
     private FoundRoom[] _rooms = Array.Empty<FoundRoom>();
     private Button _stopServer;
@@ -112,9 +113,14 @@ public partial class MainMenu : Control
         Status.AddThemeColorOverride("font_color", new Color(1, 0.8f, 0.5f));
         root.AddChild(Status);
 
+        var extra = new HBoxContainer();
         var sandbox = new Button { Text = "Modo de teste sozinho (sem rede)" };
         sandbox.Pressed += () => SandboxRequested?.Invoke();
-        root.AddChild(sandbox);
+        extra.AddChild(sandbox);
+        var audio = new Button { Text = "Definições de som e microfone" };
+        audio.Pressed += () => AudioSettingsRequested?.Invoke();
+        extra.AddChild(audio);
+        root.AddChild(extra);
     }
 
     private static VBoxContainer Section(Container parent, string title)

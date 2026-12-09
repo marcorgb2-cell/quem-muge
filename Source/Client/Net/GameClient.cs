@@ -2,11 +2,23 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using QuemMuge.Shared;
+using QuemMuge.Shared.Audio;
 using QuemMuge.Shared.Net;
 
 namespace QuemMuge.Client.Net;
 
 public enum ClientStatus { Offline, Connecting, Online, Reconnecting }
+
+/// <summary>Desafio de som recebido do servidor.</summary>
+public sealed class ChallengeInfo
+{
+    public int Id;
+    public float Required;
+    public float Progress;
+    public float Window;
+    /// <summary>Hora local (s) em que o tempo acaba.</summary>
+    public double Deadline;
+}
 
 /// <summary>
 /// Ligação do jogo a um servidor. Envia pedidos e inputs; recebe o estado da sala e das
@@ -41,12 +53,27 @@ public partial class GameClient : Node
     public event Action SnapshotReceived;
     public event Action ReconnectStateChanged;
 
+    // Áudio.
+    /// <summary>Voz de outro jogador: (quem fala, número de sequência, bloco Opus).</summary>
+    public event Action<int, ushort, byte[]> VoiceReceived;
+    /// <summary>Gravação de um jogador: (id, duração em s, blocos Opus).</summary>
+    public event Action<int, float, List<byte[]>> RecordingReceived;
+    public event Action<int> RecordingRemoved;
+    public event Action ChallengeChanged;
+    public event Action<bool> ChallengeFinished;
+    public event Action HighlightsChanged;
+
+    /// <summary>Desafio de som em curso para este jogador (null se não houver).</summary>
+    public ChallengeInfo Challenge { get; private set; }
+    /// <summary>Caçador: Animais destacados por falharem um desafio → hora local em que o destaque acaba.</summary>
+    public Dictionary<int, double> Highlights { get; } = new();
+
     private ENetMultiplayerPeer _peer;
     private readonly List<PlayerInput> _recentInputs = new();
     private double _reconnectUntil;
     private double _nextReconnectTry;
     private double _connectStarted;
-    private double Now => Time.GetTicksMsec() / 1000.0;
+    public double Now => Time.GetTicksMsec() / 1000.0;
 
     /// <summary>Segundos que o cliente insiste em reconectar.</summary>
     public const float ReconnectWindow = 55f;
@@ -213,7 +240,64 @@ public partial class GameClient : Node
                 string why = r.Str(512);
                 Room = null;
                 SnapshotActors.Clear();
+                Challenge = null;
+                Highlights.Clear();
                 RoomLeft?.Invoke(why);
+                break;
+            }
+            case Msg.VoiceRelay:
+            {
+                int speaker = r.Int();
+                ushort seq = r.UShort();
+                byte[] packet = r.Bytes(VoiceFormat.MaxPacketBytes);
+                VoiceReceived?.Invoke(speaker, seq, packet);
+                break;
+            }
+            case Msg.Recording:
+            {
+                int id = r.Int();
+                float seconds = r.Float();
+                var frames = r.Frames(RecordingTools.MaxFrames, VoiceFormat.MaxPacketBytes);
+                RecordingReceived?.Invoke(id, seconds, frames);
+                break;
+            }
+            case Msg.RecordingRemoved:
+                RecordingRemoved?.Invoke(r.Int());
+                break;
+            case Msg.ChallengeStart:
+            {
+                int id = r.Int();
+                float required = r.Float();
+                float window = r.Float();
+                Challenge = new ChallengeInfo { Id = id, Required = required, Deadline = Now + window, Window = window };
+                ChallengeChanged?.Invoke();
+                break;
+            }
+            case Msg.ChallengeProgress:
+            {
+                int id = r.Int();
+                float p = r.Float();
+                if (Challenge != null && Challenge.Id == id) { Challenge.Progress = p; ChallengeChanged?.Invoke(); }
+                break;
+            }
+            case Msg.ChallengeEnd:
+            {
+                int id = r.Int();
+                bool ok = r.Bool();
+                if (Challenge != null && Challenge.Id == id)
+                {
+                    Challenge = null;
+                    ChallengeChanged?.Invoke();
+                    ChallengeFinished?.Invoke(ok);
+                }
+                break;
+            }
+            case Msg.Highlights:
+            {
+                int n = r.Count(NetConfig.MaxClientsPerServer);
+                Highlights.Clear();
+                for (int i = 0; i < n; i++) { int id = r.Int(); float left = r.Float(); Highlights[id] = Now + left; }
+                HighlightsChanged?.Invoke();
                 break;
             }
             case Msg.Snapshot:
@@ -270,6 +354,16 @@ public partial class GameClient : Node
     }
 
     public void ResetInputs() => _recentInputs.Clear();
+
+    /// <summary>Envia um bloco de voz (20 ms, Opus). Sem garantia de entrega: perdas são disfarçadas no recetor.</summary>
+    public void SendVoice(ushort seq, byte[] packet) => Send(new PacketWriter(Msg.Voice).UShort(seq).Bytes(packet), reliable: false);
+
+    public void UploadRecording(IReadOnlyList<byte[]> frames) => Send(new PacketWriter(Msg.UploadRecording).Frames(frames), true);
+
+    /// <summary>Espectador: diz ao servidor quem está a seguir (para ouvir à volta dessa pessoa).</summary>
+    public void SetSpectateTarget(int playerId) => Send(new PacketWriter(Msg.SpectateTarget).Int(playerId), true);
+
+    public bool IsHighlighted(int playerId) => Highlights.TryGetValue(playerId, out var until) && Now < until;
 
     public bool IsHost => Room != null && Room.HostId == PlayerId;
     public MemberInfo Me => Room?.Members.Find(m => m.Id == PlayerId);

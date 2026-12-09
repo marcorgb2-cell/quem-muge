@@ -34,6 +34,10 @@ public sealed class Room
     public int MatchId { get; private set; }
     public GameSimulation Simulation { get; private set; }
     public IReadOnlyList<RoomMember> Members => _members;
+    /// <summary>Gravações, voz por proximidade e desafios de som desta sala.</summary>
+    public RoomAudio Audio { get; }
+    /// <summary>Exige que todos os Animais tenham gravado o som antes de começar (desligado só em testes de regras).</summary>
+    public bool RequireRecordings { get; set; } = true;
 
     /// <summary>Muda sempre que algo visível da sala muda (o servidor reenvia o estado).</summary>
     public int Version { get; private set; }
@@ -51,6 +55,7 @@ public sealed class Room
         Settings = settings;
         Settings.AccessCode = code;
         Custom = custom;
+        Audio = new RoomAudio(this);
     }
 
     public RoomMember Get(int id) => _members.FirstOrDefault(m => m.Id == id);
@@ -75,6 +80,7 @@ public sealed class Room
         m.Info.PlayingAs = Phase == RoomPhase.Playing ? Team.Spectator : Team.Auto;
         _members.Add(m);
         if (_members.Count == 1) HostId = id;
+        Audio.OnJoined(id);
         Touch();
         return null;
     }
@@ -94,6 +100,7 @@ public sealed class Room
         if (m == null) return;
         _members.Remove(m);
         Simulation?.RemovePlayer(id);
+        Audio.OnLeft(id); // a gravação é apagada
         if (HostId == id) PickNewHost();
         Touch();
     }
@@ -121,6 +128,7 @@ public sealed class Room
     /// <summary>Remove quem passou do tempo de reconexão. Devolve true se a sala deve fechar.</summary>
     public bool Update(double now)
     {
+        Audio.Update(now);
         float grace = Phase == RoomPhase.Playing ? NetConfig.ReconnectGraceMatch : NetConfig.ReconnectGraceLobby;
         foreach (var m in _members.Where(m => m.DisconnectedAt != null && now - m.DisconnectedAt >= grace).ToList())
             Leave(m.Id);
@@ -150,6 +158,19 @@ public sealed class Room
         if (owner != null) return $"{owner.Info.Name} já escolheu {s.Name}.";
         m.Info.SpeciesId = s.Id;
         m.Info.Variant = s.Models.Length > 1 ? (int)((uint)id % (uint)s.Models.Length) : 0;
+        Touch();
+        return null;
+    }
+
+    /// <summary>Guarda a gravação do som do animal (só no lobby). O servidor valida e mede a duração.</summary>
+    public string UploadRecording(int id, List<byte[]> frames)
+    {
+        var m = Get(id);
+        if (m == null) return "Não estás nesta sala.";
+        if (Phase != RoomPhase.Lobby) return "Só podes gravar o som no lobby.";
+        if (Audio.Upload(id, frames) is string e) return e;
+        m.Info.HasRecording = true;
+        m.Info.RecordingSeconds = Audio.Recordings[id].Seconds;
         Touch();
         return null;
     }
@@ -273,6 +294,12 @@ public sealed class Room
             if (!Settings.AutoTeams) return $"Há {animals.Count} Animais; o máximo é {Settings.MaxAnimals}.";
             spectators.AddRange(animals.Skip(Settings.MaxAnimals));
             animals = animals.Take(Settings.MaxAnimals).ToList();
+        }
+
+        if (RequireRecordings)
+        {
+            var missing = Audio.MissingRecordings(animals);
+            if (missing.Count > 0) return "Falta gravar o som do animal: " + string.Join(", ", missing) + ".";
         }
 
         // Espécies: únicas; quem não escolheu recebe uma livre.

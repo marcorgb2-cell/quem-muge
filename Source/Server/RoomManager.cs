@@ -16,6 +16,9 @@ public sealed class RoomManager
     private readonly Dictionary<string, Room> _rooms = new();
     private readonly Random _rng;
 
+    /// <summary>Salas novas exigem gravação dos Animais (desligado só nos testes das regras de salas).</summary>
+    public bool RequireRecordings { get; set; } = true;
+
     public RoomManager(int seed = 0) => _rng = seed == 0 ? new Random() : new Random(seed);
 
     public IEnumerable<Room> Rooms => _rooms.Values;
@@ -49,7 +52,7 @@ public sealed class RoomManager
             if (_rooms.ContainsKey(code)) return (null, "Esse código já está a ser usado noutra sala.");
         }
         else code = NewCode();
-        var room = new Room(this, code, settings, custom);
+        var room = new Room(this, code, settings, custom) { RequireRecordings = RequireRecordings };
         _rooms[code] = room;
         room.Join(hostId, hostName);
         return (room, null);

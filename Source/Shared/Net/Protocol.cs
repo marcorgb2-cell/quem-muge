@@ -10,7 +10,7 @@ namespace QuemMuge.Shared.Net;
 public static class NetConfig
 {
     /// <summary>Muda sempre que o formato das mensagens muda (clientes antigos são recusados).</summary>
-    public const int ProtocolVersion = 1;
+    public const int ProtocolVersion = 2;
     /// <summary>Porta UDP do jogo (ENet). Se estiver ocupada, o servidor tenta as seguintes.</summary>
     public const int GamePort = 47810;
     public const int GamePortAttempts = 10;
@@ -31,8 +31,23 @@ public enum Msg : byte
     // Cliente → servidor
     Hello = 1, ListRooms, CreateRoom, JoinRoom, LeaveRoom, PickSpecies, SetTeam, Kick, TransferHost,
     UpdateSettings, SetCustomMode, StartMatch, EndMatch, Inputs,
+    /// <summary>Bloco de voz (Opus, 20 ms).</summary>
+    Voice,
+    /// <summary>Gravação do som do animal (blocos Opus).</summary>
+    UploadRecording,
+    /// <summary>Espectador: jogador que está a seguir (define onde "ouve").</summary>
+    SpectateTarget,
     // Servidor → cliente
     Welcome = 64, Error, RoomList, RoomState, Kicked, Snapshot, RoomClosed,
+    /// <summary>Voz de outro jogador, já filtrada por proximidade.</summary>
+    VoiceRelay,
+    /// <summary>Gravação de um jogador (para os NPCs da sua espécie).</summary>
+    Recording,
+    RecordingRemoved,
+    /// <summary>Desafio de som: início, progresso e resultado (só para o Animal em causa).</summary>
+    ChallengeStart, ChallengeProgress, ChallengeEnd,
+    /// <summary>Animais destacados por falharem desafios (só para Caçadores).</summary>
+    Highlights,
 }
 
 /// <summary>Equipa de um membro da sala.</summary>
@@ -50,6 +65,10 @@ public sealed class MemberInfo
     public bool Connected = true;
     /// <summary>Papel nesta partida (definido no início; Spectator se entrou a meio).</summary>
     public Team PlayingAs;
+    /// <summary>Já gravou o som do animal (validado pelo servidor).</summary>
+    public bool HasRecording;
+    /// <summary>Duração (s) do som gravado.</summary>
+    public float RecordingSeconds;
 }
 
 public sealed class RoomInfo
@@ -105,6 +124,23 @@ public sealed class PacketWriter
     public PacketWriter Float(float v) { _w.Write(v); return this; }
     public PacketWriter Str(string v) { _w.Write(v ?? ""); return this; }
     public PacketWriter Vec2(Vector2 v) { _w.Write(v.X); _w.Write(v.Y); return this; }
+    public PacketWriter UShort(ushort v) { _w.Write(v); return this; }
+
+    /// <summary>Bloco de bytes com tamanho (até 65535).</summary>
+    public PacketWriter Bytes(byte[] b)
+    {
+        _w.Write((ushort)b.Length);
+        _w.Write(b);
+        return this;
+    }
+
+    /// <summary>Lista de blocos Opus (gravação).</summary>
+    public PacketWriter Frames(IReadOnlyList<byte[]> frames)
+    {
+        Int(frames.Count);
+        foreach (var f in frames) Bytes(f);
+        return this;
+    }
 
     public PacketWriter Mover(MoverState s)
     {
@@ -117,7 +153,7 @@ public sealed class PacketWriter
         Str(r.Code).Str(r.Name).Bool(r.IsPublic).Bool(r.Custom).Str(r.SettingsJson).Int(r.HostId)
             .Byte((byte)r.Phase).Int(r.Seed).Int(r.MatchId).Int(r.Members.Count);
         foreach (var m in r.Members)
-            Int(m.Id).Str(m.Name).Byte((byte)m.Team).Str(m.SpeciesId).Int(m.Variant).Bool(m.Connected).Byte((byte)m.PlayingAs);
+            Int(m.Id).Str(m.Name).Byte((byte)m.Team).Str(m.SpeciesId).Int(m.Variant).Bool(m.Connected).Byte((byte)m.PlayingAs).Bool(m.HasRecording).Float(m.RecordingSeconds);
         return this;
     }
 
@@ -149,6 +185,24 @@ public sealed class PacketReader
     public uint UInt() => _r.ReadUInt32();
     public float Float() => _r.ReadSingle();
     public Vector2 Vec2() => new(Float(), Float());
+    public ushort UShort() => _r.ReadUInt16();
+
+    public byte[] Bytes(int max)
+    {
+        int n = _r.ReadUInt16();
+        if (n > max) throw new InvalidDataException("bloco grande demais");
+        byte[] b = _r.ReadBytes(n);
+        if (b.Length != n) throw new EndOfStreamException();
+        return b;
+    }
+
+    public List<byte[]> Frames(int maxFrames, int maxFrameBytes)
+    {
+        int n = Count(maxFrames);
+        var list = new List<byte[]>(n);
+        for (int i = 0; i < n; i++) list.Add(Bytes(maxFrameBytes));
+        return list;
+    }
 
     /// <summary>Lê texto limitado a <paramref name="max"/> caracteres (corta o excesso).</summary>
     public string Str(int max = 256)
@@ -181,7 +235,7 @@ public sealed class PacketReader
             r.Members.Add(new MemberInfo
             {
                 Id = Int(), Name = Str(NetConfig.MaxNameLength), Team = (Team)Byte(), SpeciesId = Str(32),
-                Variant = Int(), Connected = Bool(), PlayingAs = (Team)Byte(),
+                Variant = Int(), Connected = Bool(), PlayingAs = (Team)Byte(), HasRecording = Bool(), RecordingSeconds = Float(),
             });
         return r;
     }

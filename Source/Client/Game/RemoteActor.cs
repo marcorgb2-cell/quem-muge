@@ -25,6 +25,49 @@ public partial class RemoteActor : Node3D
     private readonly List<(float time, MoverState state)> _buffer = new();
     private AnimalVisual _animal;
     private HunterVisual _hunter;
+    private Node3D _highlight;
+    public bool Highlighted => _highlight?.Visible == true;
+
+    /// <summary>
+    /// Destaque de quem falhou um desafio de som (só o Caçador o recebe): um feixe de luz e um
+    /// marcador por cima do animal, visíveis através das árvores.
+    /// </summary>
+    public void SetHighlighted(bool on)
+    {
+        if (!on) { if (_highlight != null) _highlight.Visible = false; return; }
+        if (_highlight == null)
+        {
+            _highlight = new Node3D { Name = "Destaque" };
+            var beamMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                AlbedoColor = new Color(1f, 0.2f, 0.1f, 0.35f),
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            };
+            _highlight.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.3f, Height = 40f, Material = beamMat },
+                Position = new Vector3(0, 20f, 0),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+            var markMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                NoDepthTest = true,
+                AlbedoColor = new Color(1f, 0.25f, 0.1f),
+                RenderPriority = 10,
+            };
+            _highlight.AddChild(new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = 0.35f, Height = 0.7f, Material = markMat },
+                Position = new Vector3(0, Height + 0.9f, 0),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+            AddChild(_highlight);
+        }
+        _highlight.Visible = true;
+    }
 
     public static RemoteActor Create(int playerId, Role role, SpeciesInfo species, int variant)
     {
