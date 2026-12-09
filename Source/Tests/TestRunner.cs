@@ -42,6 +42,19 @@ public static class Assert
         if (expected.DistanceTo(actual) > tolerance)
             throw new AssertionException($"{message ?? "vetores diferentes"}: esperado {expected}, obtido {actual}");
     }
+
+    public static T Throws<T>(Action action, string message = null) where T : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (T ex)
+        {
+            return ex;
+        }
+        throw new AssertionException(message ?? $"esperava exceção {typeof(T).Name}");
+    }
 }
 
 /// <summary>

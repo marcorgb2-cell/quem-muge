@@ -1,0 +1,41 @@
+using Godot;
+
+namespace QuemMuge.Client;
+
+/// <summary>
+/// Teclas do jogo, criadas em código (assim não dependem do editor). As teclas configuráveis
+/// pelo jogador (ex.: Pressionar para falar = V) passam a ser lidas das definições na fase 4/6.
+/// </summary>
+public static class InputSetup
+{
+    public const string Forward = "mover_frente";
+    public const string Back = "mover_tras";
+    public const string Left = "mover_esquerda";
+    public const string Right = "mover_direita";
+    public const string Run = "correr";
+
+    public static void Ensure()
+    {
+        Key(Forward, Godot.Key.W, Godot.Key.Up);
+        Key(Back, Godot.Key.S, Godot.Key.Down);
+        Key(Left, Godot.Key.A, Godot.Key.Left);
+        Key(Right, Godot.Key.D, Godot.Key.Right);
+        Key(Run, Godot.Key.Shift);
+    }
+
+    private static void Key(string action, params Key[] keys)
+    {
+        if (InputMap.HasAction(action)) return;
+        InputMap.AddAction(action);
+        foreach (var k in keys) InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = k });
+    }
+
+    /// <summary>Movimento pedido pelo teclado: X = direita, Y = frente.</summary>
+    public static Vector2 MoveVector()
+    {
+        var v = new Vector2(
+            Input.GetActionStrength(Right) - Input.GetActionStrength(Left),
+            Input.GetActionStrength(Forward) - Input.GetActionStrength(Back));
+        return v.LengthSquared() > 1f ? v.Normalized() : v;
+    }
+}
