@@ -1,5 +1,5 @@
 @echo off
-rem Abre o modo de teste da fase 2 (mapa + servidor local).
+rem Abre o jogo (menu: alojar / entrar / modo de teste).
 rem Uso: jogar.cmd [secundario]  - 'secundario' abre a janela no 2.o monitor.
 set ROOT=%~dp0..
 set GODOT=%ROOT%\Tools\Godot\Godot_v4.7.2-stable_mono_win64.exe

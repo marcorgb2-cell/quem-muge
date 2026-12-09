@@ -1,0 +1,276 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using QuemMuge.Shared;
+using QuemMuge.Shared.Net;
+
+namespace QuemMuge.Client.Net;
+
+public enum ClientStatus { Offline, Connecting, Online, Reconnecting }
+
+/// <summary>
+/// Ligação do jogo a um servidor. Envia pedidos e inputs; recebe o estado da sala e das
+/// posições. Se a ligação cair a meio de uma sala, tenta voltar sozinho com o token de
+/// sessão (o servidor guarda o lugar durante algum tempo).
+/// </summary>
+public partial class GameClient : Node
+{
+    public ClientStatus Status { get; private set; } = ClientStatus.Offline;
+    public int PlayerId { get; private set; }
+    public string Token { get; private set; } = "";
+    public string ServerName { get; private set; } = "";
+    public string Address { get; private set; } = "";
+    public int Port { get; private set; }
+    public string PlayerName { get; set; } = "Jogador";
+    public RoomInfo Room { get; private set; }
+    public List<RoomSummary> RoomList { get; private set; } = new();
+
+    // Último estado recebido durante a partida.
+    public int SnapshotMatch { get; private set; }
+    public float SnapshotTime { get; private set; }
+    public uint SnapshotAck { get; private set; }
+    public Dictionary<int, MoverState> SnapshotActors { get; } = new();
+    public int SnapshotsReceived { get; private set; }
+
+    public event Action Connected;
+    public event Action<string> ConnectionFailed;
+    public event Action RoomChanged;
+    public event Action<string> RoomLeft;
+    public event Action<string> ErrorReceived;
+    public event Action RoomListChanged;
+    public event Action SnapshotReceived;
+    public event Action ReconnectStateChanged;
+
+    private ENetMultiplayerPeer _peer;
+    private readonly List<PlayerInput> _recentInputs = new();
+    private double _reconnectUntil;
+    private double _nextReconnectTry;
+    private double _connectStarted;
+    private double Now => Time.GetTicksMsec() / 1000.0;
+
+    /// <summary>Segundos que o cliente insiste em reconectar.</summary>
+    public const float ReconnectWindow = 55f;
+    public const float ConnectTimeout = 6f;
+
+    public void Connect(string address, int port, string playerName)
+    {
+        Disconnect();
+        Address = address.Trim();
+        Port = port;
+        PlayerName = Names.CleanPlayerName(playerName);
+        Token = "";
+        Room = null;
+        OpenPeer();
+        Status = ClientStatus.Connecting;
+    }
+
+    private void OpenPeer()
+    {
+        _peer?.Close();
+        _peer = new ENetMultiplayerPeer();
+        var err = _peer.CreateClient(Address, Port);
+        _connectStarted = Now;
+        if (err != Error.Ok)
+        {
+            _peer = null;
+            if (Status != ClientStatus.Reconnecting) Fail($"Não foi possível ligar a {Address}:{Port} ({err}).");
+        }
+    }
+
+    public void Disconnect()
+    {
+        if (_peer != null)
+        {
+            _peer.Close();
+            _peer = null;
+        }
+        Status = ClientStatus.Offline;
+        Room = null;
+        SnapshotActors.Clear();
+    }
+
+    private void Fail(string message)
+    {
+        _peer?.Close();
+        _peer = null;
+        Status = ClientStatus.Offline;
+        ConnectionFailed?.Invoke(message);
+    }
+
+    public override void _ExitTree() => Disconnect();
+
+    public override void _PhysicsProcess(double delta) => PollNetwork();
+
+    /// <summary>Processa a rede (chamado em cada passo; os testes também o chamam diretamente).</summary>
+    public void PollNetwork()
+    {
+        if (Status == ClientStatus.Reconnecting && _peer == null)
+        {
+            if (Now > _reconnectUntil) { GiveUpReconnect(); return; }
+            if (Now >= _nextReconnectTry) { _nextReconnectTry = Now + 2; OpenPeer(); }
+            return;
+        }
+        if (_peer == null) return;
+        _peer.Poll();
+        var st = _peer.GetConnectionStatus();
+        if (st == MultiplayerPeer.ConnectionStatus.Connected && !_helloSent)
+        {
+            _helloSent = true;
+            Send(new PacketWriter(Msg.Hello).Int(NetConfig.ProtocolVersion).Str(PlayerName).Str(Token), true);
+        }
+        else if (st == MultiplayerPeer.ConnectionStatus.Connecting && Now - _connectStarted > ConnectTimeout)
+        {
+            _peer.Close();
+            _peer = null;
+            _helloSent = false;
+            if (Status == ClientStatus.Reconnecting) return;
+            Fail($"Sem resposta de {Address}:{Port}. Confirma o endereço, a porta e a firewall do anfitrião.");
+            return;
+        }
+        else if (st == MultiplayerPeer.ConnectionStatus.Disconnected)
+        {
+            _peer = null;
+            _helloSent = false;
+            OnLostConnection();
+            return;
+        }
+        while (_peer != null && _peer.GetAvailablePacketCount() > 0)
+        {
+            byte[] data = _peer.GetPacket();
+            try { Handle(new PacketReader(data)); }
+            catch (Exception ex) { GD.PrintErr($"[cliente] pacote ignorado: {ex.Message}"); }
+        }
+    }
+
+    private bool _helloSent;
+
+    /// <summary>Testes: corta a ligação de repente (como um cabo desligado) para testar a reconexão.</summary>
+    public void SimulateConnectionLoss()
+    {
+        _peer?.Close();
+        _peer = null;
+        _helloSent = false;
+        OnLostConnection();
+        _nextReconnectTry = Now; // tenta já
+    }
+
+    private void OnLostConnection()
+    {
+        if (Status == ClientStatus.Online && Room != null && Token != "")
+        {
+            Status = ClientStatus.Reconnecting;
+            _reconnectUntil = Now + ReconnectWindow;
+            _nextReconnectTry = Now + 1;
+            ReconnectStateChanged?.Invoke();
+        }
+        else if (Status == ClientStatus.Reconnecting) { /* tentativa falhou; tenta de novo */ }
+        else if (Status == ClientStatus.Connecting) Fail($"A ligação a {Address}:{Port} foi recusada.");
+        else
+        {
+            Status = ClientStatus.Offline;
+            Room = null;
+            RoomLeft?.Invoke("A ligação ao servidor terminou.");
+        }
+    }
+
+    private void GiveUpReconnect()
+    {
+        Status = ClientStatus.Offline;
+        Room = null;
+        ReconnectStateChanged?.Invoke();
+        RoomLeft?.Invoke("Não foi possível voltar a ligar ao servidor.");
+    }
+
+    private void Handle(PacketReader r)
+    {
+        switch (r.Type)
+        {
+            case Msg.Welcome:
+            {
+                PlayerId = r.Int();
+                Token = r.Str(64);
+                ServerName = r.Str(64);
+                bool wasReconnecting = Status == ClientStatus.Reconnecting;
+                Status = ClientStatus.Online;
+                if (wasReconnecting) ReconnectStateChanged?.Invoke();
+                else Connected?.Invoke();
+                break;
+            }
+            case Msg.Error:
+                ErrorReceived?.Invoke(r.Str(512));
+                break;
+            case Msg.RoomList:
+                RoomList = r.Summaries();
+                RoomListChanged?.Invoke();
+                break;
+            case Msg.RoomState:
+                Room = r.Room();
+                RoomChanged?.Invoke();
+                break;
+            case Msg.Kicked:
+            case Msg.RoomClosed:
+            {
+                string why = r.Str(512);
+                Room = null;
+                SnapshotActors.Clear();
+                RoomLeft?.Invoke(why);
+                break;
+            }
+            case Msg.Snapshot:
+            {
+                int match = r.Int();
+                float time = r.Float();
+                uint ack = r.UInt();
+                int n = r.Count(NetConfig.MaxClientsPerServer);
+                if (Room == null || match != Room.MatchId) return; // de uma partida anterior
+                SnapshotActors.Clear();
+                for (int i = 0; i < n; i++) SnapshotActors[r.Int()] = r.Mover();
+                SnapshotMatch = match;
+                SnapshotTime = time;
+                SnapshotAck = ack;
+                SnapshotsReceived++;
+                SnapshotReceived?.Invoke();
+                break;
+            }
+        }
+    }
+
+    // ---------- Pedidos ----------
+
+    private void Send(PacketWriter w, bool reliable)
+    {
+        if (_peer == null || _peer.GetConnectionStatus() != MultiplayerPeer.ConnectionStatus.Connected) return;
+        _peer.TransferChannel = 0;
+        _peer.TransferMode = reliable ? MultiplayerPeer.TransferModeEnum.Reliable : MultiplayerPeer.TransferModeEnum.UnreliableOrdered;
+        _peer.SetTargetPeer(1);
+        _peer.PutPacket(w.ToArray());
+    }
+
+    public void ListRooms() => Send(new PacketWriter(Msg.ListRooms), true);
+    public void CreateRoom(MatchSettings settings, bool custom) => Send(new PacketWriter(Msg.CreateRoom).Bool(custom).Str(settings.ToJson()), true);
+    public void JoinRoom(string code) => Send(new PacketWriter(Msg.JoinRoom).Str(code), true);
+    public void LeaveRoom() => Send(new PacketWriter(Msg.LeaveRoom), true);
+    public void PickSpecies(string id) => Send(new PacketWriter(Msg.PickSpecies).Str(id ?? ""), true);
+    public void SetTeam(int playerId, Team team) => Send(new PacketWriter(Msg.SetTeam).Int(playerId).Byte((byte)team), true);
+    public void Kick(int playerId) => Send(new PacketWriter(Msg.Kick).Int(playerId), true);
+    public void TransferHost(int playerId) => Send(new PacketWriter(Msg.TransferHost).Int(playerId), true);
+    public void SetCustomMode(bool custom) => Send(new PacketWriter(Msg.SetCustomMode).Bool(custom), true);
+    public void UpdateSettings(MatchSettings s) => Send(new PacketWriter(Msg.UpdateSettings).Str(s.ToJson()), true);
+    public void StartMatch() => Send(new PacketWriter(Msg.StartMatch), true);
+    public void EndMatch() => Send(new PacketWriter(Msg.EndMatch), true);
+
+    /// <summary>Envia o input deste passo juntamente com os 3 anteriores (se um pacote se perder, o seguinte cobre-o).</summary>
+    public void SendInput(PlayerInput input)
+    {
+        _recentInputs.Add(input);
+        if (_recentInputs.Count > 4) _recentInputs.RemoveAt(0);
+        var w = new PacketWriter(Msg.Inputs).Int(_recentInputs.Count);
+        foreach (var i in _recentInputs) w.UInt(i.Seq).Vec2(i.Move).Float(i.ViewYaw).Float(i.ViewPitch).Bool(i.Run).Float(i.Dt);
+        Send(w, reliable: false);
+    }
+
+    public void ResetInputs() => _recentInputs.Clear();
+
+    public bool IsHost => Room != null && Room.HostId == PlayerId;
+    public MemberInfo Me => Room?.Members.Find(m => m.Id == PlayerId);
+}

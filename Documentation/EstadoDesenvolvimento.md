@@ -31,8 +31,8 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 | Fase | Estado |
 |---|---|
 | 1. Planeamento | ✅ Concluída e aprovada |
-| 2. Base do jogo | ✅ Concluída (2026-12-09, 21 testes) — à espera de aprovação para a fase 3 |
-| 3. Multiplayer | ⏳ Por fazer |
+| 2. Base do jogo | ✅ Concluída (2026-12-09, 21 testes) |
+| 3. Multiplayer | ✅ Concluída (2026-12-09, 38 testes) — à espera de aprovação para a fase 4 |
 | 4. Áudio | ⏳ Por fazer |
 | 5. Mecânicas | ⏳ Por fazer |
 | 6. Interface | ⏳ Por fazer |
@@ -65,14 +65,47 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   - Modo de teste (`Client/Game/SandboxGame.cs`): escolher Caçador ou qualquer espécie (Tab), mostruário
     com uma figura de cada espécie. Capturas em `Documentation/Capturas/fase2_*.png`.
 
+- **Fase 3 — Multiplayer** (17 testes novos, 3 deles com rede ENet real):
+  - Protocolo binário próprio com versão (`Shared/Net/Protocol.cs`); pacotes mal formados são ignorados.
+  - Servidor ENet/UDP (`Server/GameServer.cs`) dentro do jogo de quem aloja ("Alojar servidor") ou
+    sozinho sem janela (`--qm-servidor`). Porta 47810 (tenta até 47819).
+  - Salas (`Server/Room.cs`, `RoomManager.cs`): códigos de 6 caracteres sem ambiguidades ou código
+    escolhido pelo anfitrião (4–8), públicas/privadas, partida rápida/personalizada, máximo de jogadores,
+    nomes repetidos distinguidos.
+  - Permissões verificadas no servidor: só o anfitrião inicia/termina, expulsa (fica banido da sala),
+    muda equipas, passa a liderança, altera regras (só no lobby, sempre corrigidas).
+  - Equipas automáticas (Caçador roda a cada partida; Animais a mais ficam espectadores) ou manuais
+    (validadas). Espécies únicas; quem não escolheu recebe uma livre.
+  - Anfitrião que sai ou perde a ligação: liderança passa para quem está há mais tempo. Sala vazia fecha.
+  - Reconexão: token de sessão; o servidor guarda o lugar 60 s em partida (20 s no lobby) e o cliente
+    tenta voltar sozinho (mesmo id, equipa, espécie e posição).
+  - Entrada a meio: fica espectador até à ronda seguinte (ou é recusada, conforme a configuração).
+  - "Início manual" desligado: a partida começa sozinha quando a sala enche.
+  - Descoberta de salas (`Server/LanDiscovery.cs`, `Client/Net/LanBrowser.cs`): broadcast por cada placa
+    de rede (inclui Hamachi/Radmin/ZeroTier); salas públicas na lista, privadas só pelo código. "Ligar por IP".
+  - Sincronização: inputs com redundância (4 por pacote), estados 20/s, previsão + reconciliação com
+    suavização das correções, outros jogadores interpolados 100 ms no passado.
+  - Espectador sempre em 3.ª pessoa (também a seguir o Caçador), Q/E muda de jogador.
+  - Interface funcional: menu (nome, alojar, entrar por código/IP, lista de salas, modo de teste),
+    lobby (jogadores, espécies, controlos do anfitrião, painel com TODAS as configurações da secção 10).
+  - Teste real com 3 janelas (3 processos) no 2.º monitor: entrada pela lista da rede, escolha de espécie,
+    início automático, espectador a ver o Caçador de outro processo.
+  - Guia para os amigos: `Documentation/ComoJogarComAmigos.md`.
+
+### Limitações conhecidas (fase 3)
+- Expulsão bane o id da sessão: quem reabrir o jogo recebe id novo e pode voltar a entrar.
+- Se o PC que aloja o servidor fechar o jogo, a sala termina (não há migração do servidor).
+- O Windows pode pedir autorização da firewall na primeira vez que se aloja.
+- Ainda não testado com PCs diferentes (só vários processos no mesmo PC); fica para a fase 7.
+- A interface é funcional mas simples; o acabamento visual é da fase 6.
+
 ### Limitações conhecidas (fase 2)
 - O Caçador é uma figura de formas simples (os packs aprovados não têm humano). Pode ser trocado depois.
 - A câmara de 3.ª pessoa não desvia de árvores (só do chão); pode atravessar folhagem.
 - As figuras do mostruário estão paradas: os NPCs com comportamento chegam na fase 5.
-- A previsão corrige de imediato (sem suavização visual); a suavização entra com a rede real na fase 3.
 
 ### Por implementar
-- Fases 3 a 7 (salas, rede, voz, mecânicas, interface, testes com vários jogadores).
+- Fases 4 a 7 (voz e gravações, mecânicas do Caçador/NPCs/pontuação, acabamento da interface, testes finais).
 
 ## Como testar
 

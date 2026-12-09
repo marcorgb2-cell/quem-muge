@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+using Godot;
+using QuemMuge.Client.Actors;
+using QuemMuge.Shared;
+
+namespace QuemMuge.Client.Game;
+
+/// <summary>
+/// Outro jogador visto neste PC. As posições chegam ~20 vezes por segundo; o ator é
+/// desenhado ligeiramente no passado (<see cref="InterpolationDelay"/>) a interpolar entre
+/// dois estados recebidos, para o movimento ficar suave mesmo com pacotes irregulares.
+/// </summary>
+public partial class RemoteActor : Node3D
+{
+    public const float InterpolationDelay = 0.1f;
+
+    public int PlayerId { get; private set; }
+    public Role Role { get; private set; }
+    public SpeciesInfo Species { get; private set; }
+    public float RunSpeed { get; set; } = 5f;
+    /// <summary>Altura aproximada (para a câmara de espectador).</summary>
+    public float Height => Role == Role.Hunter ? 1.85f : Species?.Height ?? 1f;
+    public MoverState Latest => _buffer.Count > 0 ? _buffer[^1].state : default;
+
+    private readonly List<(float time, MoverState state)> _buffer = new();
+    private AnimalVisual _animal;
+    private HunterVisual _hunter;
+
+    public static RemoteActor Create(int playerId, Role role, SpeciesInfo species, int variant)
+    {
+        var a = new RemoteActor { Name = $"Jogador_{playerId}", PlayerId = playerId, Role = role, Species = species };
+        if (role == Role.Animal && species != null)
+        {
+            a._animal = AnimalVisual.Create(species, variant);
+            a.AddChild(a._animal);
+        }
+        else
+        {
+            a._hunter = HunterVisual.Create();
+            a.AddChild(a._hunter);
+        }
+        return a;
+    }
+
+    public void Push(float serverTime, MoverState state)
+    {
+        if (_buffer.Count > 0 && serverTime <= _buffer[^1].time) return;
+        _buffer.Add((serverTime, state));
+        if (_buffer.Count > 30) _buffer.RemoveAt(0);
+    }
+
+    /// <summary>Estado interpolado para um instante do relógio do servidor.</summary>
+    public MoverState Sample(float serverTime)
+    {
+        if (_buffer.Count == 0) return default;
+        if (serverTime <= _buffer[0].time) return _buffer[0].state;
+        for (int i = 1; i < _buffer.Count; i++)
+        {
+            var (t1, s1) = _buffer[i];
+            if (serverTime > t1) continue;
+            var (t0, s0) = _buffer[i - 1];
+            float k = (serverTime - t0) / Mathf.Max(1e-4f, t1 - t0);
+            return new MoverState
+            {
+                Position = s0.Position.Lerp(s1.Position, k),
+                Height = Mathf.Lerp(s0.Height, s1.Height, k),
+                Yaw = Mathf.LerpAngle(s0.Yaw, s1.Yaw, k),
+                Pitch = Mathf.Lerp(s0.Pitch, s1.Pitch, k),
+                Velocity = s0.Velocity.Lerp(s1.Velocity, k),
+            };
+        }
+        return _buffer[^1].state; // sem dados mais recentes: fica no último
+    }
+
+    public void Render(float serverTime, float dt)
+    {
+        var s = Sample(serverTime - InterpolationDelay);
+        GlobalPosition = s.Position3;
+        Rotation = new Vector3(0, s.Yaw, 0);
+        _animal?.UpdateLocomotion(s.Speed, RunSpeed);
+        _hunter?.UpdateLocomotion(s.Speed, dt);
+    }
+}

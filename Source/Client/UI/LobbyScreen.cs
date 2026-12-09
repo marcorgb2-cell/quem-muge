@@ -1,0 +1,206 @@
+using System;
+using System.Linq;
+using Godot;
+using QuemMuge.Client.Net;
+using QuemMuge.Shared;
+using QuemMuge.Shared.Net;
+
+namespace QuemMuge.Client.UI;
+
+/// <summary>
+/// Lobby da sala: informação da sala, jogadores (equipa, espécie, ligação), escolha de
+/// espécie (as já escolhidas ficam bloqueadas), configurações e controlos do anfitrião.
+/// Os botões de anfitrião só aparecem a quem o é — mas o servidor verifica sempre.
+/// </summary>
+public partial class LobbyScreen : Control
+{
+    private readonly GameClient _client;
+    private Label _info;
+    private VBoxContainer _members;
+    private GridContainer _species;
+    private SettingsForm _form;
+    private Button _start;
+    private Button _end;
+    private CheckBox _customCheck;
+    private Label _status;
+    private Label _addresses;
+
+    /// <summary>Texto extra com os endereços deste PC (só para quem aloja).</summary>
+    public string HostAddresses { get; set; } = "";
+
+    public event Action LeaveRequested;
+
+    public LobbyScreen(GameClient client) => _client = client;
+
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        var bg = new ColorRect { Color = new Color(0.11f, 0.15f, 0.13f) };
+        bg.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(bg);
+
+        var margin = new MarginContainer();
+        margin.SetAnchorsPreset(LayoutPreset.FullRect);
+        foreach (var side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride("margin_" + side, 20);
+        AddChild(margin);
+        var cols = new HBoxContainer();
+        cols.AddThemeConstantOverride("separation", 20);
+        margin.AddChild(cols);
+
+        // Coluna esquerda: sala, jogadores, espécies, botões.
+        var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        left.AddThemeConstantOverride("separation", 8);
+        cols.AddChild(left);
+        _info = new Label();
+        _info.AddThemeFontSizeOverride("font_size", 20);
+        left.AddChild(_info);
+        _addresses = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        _addresses.AddThemeColorOverride("font_color", new Color(0.75f, 0.85f, 1f));
+        left.AddChild(_addresses);
+
+        left.AddChild(Title("Jogadores"));
+        _members = new VBoxContainer();
+        left.AddChild(_members);
+
+        left.AddChild(Title("A tua espécie (se fores Animal)"));
+        _species = new GridContainer { Columns = 4 };
+        left.AddChild(_species);
+
+        _status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        _status.AddThemeColorOverride("font_color", new Color(1, 0.75f, 0.45f));
+        left.AddChild(_status);
+
+        var buttons = new HBoxContainer();
+        _start = new Button { Text = "Iniciar partida" };
+        _start.Pressed += () => _client.StartMatch();
+        buttons.AddChild(_start);
+        _end = new Button { Text = "Terminar partida" };
+        _end.Pressed += () => _client.EndMatch();
+        buttons.AddChild(_end);
+        var leave = new Button { Text = "Sair da sala" };
+        leave.Pressed += () => LeaveRequested?.Invoke();
+        buttons.AddChild(leave);
+        left.AddChild(buttons);
+
+        // Coluna direita: configurações.
+        var right = new VBoxContainer { CustomMinimumSize = new Vector2(620, 0) };
+        cols.AddChild(right);
+        var head = new HBoxContainer();
+        head.AddChild(Title("Configurações da sala"));
+        _customCheck = new CheckBox { Text = "Partida personalizada" };
+        _customCheck.Toggled += v => { if (!_refreshing) _client.SetCustomMode(v); };
+        head.AddChild(_customCheck);
+        right.AddChild(head);
+        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        right.AddChild(scroll);
+        _form = new SettingsForm { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _form.Changed += s => _client.UpdateSettings(s);
+        scroll.AddChild(_form);
+
+        _client.RoomChanged += Refresh;
+        _client.ErrorReceived += ShowError;
+        _client.ReconnectStateChanged += Refresh;
+        Refresh();
+    }
+
+    public override void _ExitTree()
+    {
+        _client.RoomChanged -= Refresh;
+        _client.ErrorReceived -= ShowError;
+        _client.ReconnectStateChanged -= Refresh;
+    }
+
+    private static Label Title(string t)
+    {
+        var l = new Label { Text = t };
+        l.AddThemeFontSizeOverride("font_size", 18);
+        l.AddThemeColorOverride("font_color", new Color(1, 0.85f, 0.45f));
+        return l;
+    }
+
+    private void ShowError(string message) => _status.Text = message;
+
+    private bool _refreshing;
+
+    public void Refresh()
+    {
+        var room = _client.Room;
+        if (room == null || _info == null) return;
+        _refreshing = true;
+        bool host = _client.IsHost;
+        var settings = MatchSettings.FromJson(room.SettingsJson);
+        string state = room.Phase == RoomPhase.Playing ? "partida a decorrer" : "no lobby";
+        _info.Text = $"{room.Name}   ·   código {room.Code}   ·   {(room.IsPublic ? "pública" : "privada")}   ·   " +
+                     $"{(room.Custom ? "personalizada" : "partida rápida")}   ·   {state}";
+        _addresses.Text = (_client.Status == ClientStatus.Reconnecting ? "Ligação perdida — a tentar voltar a ligar…\n" : "") + HostAddresses;
+
+        // Jogadores.
+        foreach (Node n in _members.GetChildren()) { _members.RemoveChild(n); n.QueueFree(); }
+        foreach (var m in room.Members)
+        {
+            var row = new HBoxContainer();
+            string crown = m.Id == room.HostId ? "★ " : "   ";
+            string team = m.Team switch { Team.Hunter => "Caçador", Team.Animal => "Animal", Team.Spectator => "Espectador", _ => "Automática" };
+            string playing = room.Phase == RoomPhase.Playing ? $" · nesta partida: {PlayingName(m.PlayingAs)}" : "";
+            string species = SpeciesCatalog.Get(m.SpeciesId)?.Name ?? "—";
+            var label = new Label
+            {
+                Text = $"{crown}{m.Name}{(m.Id == _client.PlayerId ? " (tu)" : "")}   equipa: {team}   espécie: {species}{playing}{(m.Connected ? "" : "   [desligado]")}",
+                CustomMinimumSize = new Vector2(520, 0),
+            };
+            if (!m.Connected) label.Modulate = new Color(1, 1, 1, 0.5f);
+            row.AddChild(label);
+            if (host && room.Phase == RoomPhase.Lobby && !settings.AutoTeams)
+            {
+                var teamBtn = new OptionButton();
+                foreach (var (t, n) in new[] { (Team.Auto, "—"), (Team.Hunter, "Caçador"), (Team.Animal, "Animal"), (Team.Spectator, "Espectador") })
+                    teamBtn.AddItem(n, (int)t);
+                teamBtn.Select(teamBtn.GetItemIndex((int)m.Team));
+                int id = m.Id;
+                teamBtn.ItemSelected += i => _client.SetTeam(id, (Team)teamBtn.GetItemId((int)i));
+                row.AddChild(teamBtn);
+            }
+            if (host && m.Id != _client.PlayerId)
+            {
+                int id = m.Id;
+                var kick = new Button { Text = "Expulsar" };
+                kick.Pressed += () => _client.Kick(id);
+                row.AddChild(kick);
+                if (m.Connected)
+                {
+                    var promote = new Button { Text = "Tornar anfitrião" };
+                    promote.Pressed += () => _client.TransferHost(id);
+                    row.AddChild(promote);
+                }
+            }
+            _members.AddChild(row);
+        }
+
+        // Espécies.
+        foreach (Node n in _species.GetChildren()) { _species.RemoveChild(n); n.QueueFree(); }
+        var allowed = SpeciesCatalog.Allowed(settings).ToList();
+        string mine = _client.Me?.SpeciesId ?? "";
+        foreach (var s in allowed)
+        {
+            var owner = room.Members.FirstOrDefault(m => m.SpeciesId == s.Id);
+            var b = new Button
+            {
+                Text = owner == null ? s.Name : owner.Id == _client.PlayerId ? $"✔ {s.Name}" : $"{s.Name} ({owner.Name})",
+                Disabled = room.Phase != RoomPhase.Lobby || (owner != null && owner.Id != _client.PlayerId),
+                CustomMinimumSize = new Vector2(150, 0),
+            };
+            string id = s.Id;
+            b.Pressed += () => _client.PickSpecies(mine == id ? "" : id);
+            _species.AddChild(b);
+        }
+
+        _form.Apply(settings, host && room.Custom && room.Phase == RoomPhase.Lobby);
+        _customCheck.ButtonPressed = room.Custom;
+        _customCheck.Disabled = !host || room.Phase != RoomPhase.Lobby;
+        _start.Visible = host && room.Phase == RoomPhase.Lobby;
+        _end.Visible = host && room.Phase == RoomPhase.Playing;
+        _refreshing = false;
+    }
+
+    private static string PlayingName(Team t) => t switch { Team.Hunter => "Caçador", Team.Animal => "Animal", _ => "Espectador" };
+}

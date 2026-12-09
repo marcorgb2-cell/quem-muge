@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using QuemMuge.Client.Actors;
 using QuemMuge.Client.Cameras;
@@ -18,24 +19,26 @@ public partial class LocalPlayer : Node3D
     public PredictedMover Mover { get; private set; }
     public CameraRig Rig { get; private set; }
 
-    private LocalSession _session;
+    private IPlayerSession _session;
     private AnimalVisual _animal;
     private HunterVisual _hunter;
     private Node3D _fpGun;
+    private Vector3 _visualOffset;
 
     /// <summary>Input simulado (automação/testes); quando definido, substitui o teclado.</summary>
     public Vector2? ScriptedMove { get; set; }
     public bool ScriptedRun { get; set; }
+    /// <summary>Quando false (menu aberto, por exemplo) o teclado não move o jogador.</summary>
+    public bool InputEnabled { get; set; } = true;
 
-    public static LocalPlayer Create(LocalSession session, CameraRig rig)
+    public static LocalPlayer Create(IPlayerSession session, CameraRig rig)
     {
-        var sp = session.Simulation.Players[session.LocalPlayerId];
-        var lp = new LocalPlayer { Name = "JogadorLocal", _session = session, Rig = rig, Role = sp.Role };
-        lp.Species = SpeciesCatalog.Get(sp.SpeciesId);
-        lp.Mover = new PredictedMover(session.Simulation.Map, sp.Params, sp.State);
+        var lp = new LocalPlayer { Name = "JogadorLocal", _session = session, Rig = rig, Role = session.Role };
+        lp.Species = session.Species;
+        lp.Mover = new PredictedMover(session.Map, session.Params, session.Initial);
         if (lp.Role == Role.Animal)
         {
-            lp._animal = AnimalVisual.Create(lp.Species, sp.Variant);
+            lp._animal = AnimalVisual.Create(lp.Species, session.Variant);
             lp.AddChild(lp._animal);
         }
         else
@@ -66,8 +69,8 @@ public partial class LocalPlayer : Node3D
         float dt = (float)delta;
         var input = new PlayerInput
         {
-            Move = ScriptedMove ?? (Input.MouseMode == Input.MouseModeEnum.Captured ? InputSetup.MoveVector() : Vector2.Zero),
-            Run = ScriptedMove != null ? ScriptedRun : Input.IsActionPressed(InputSetup.Run),
+            Move = ScriptedMove ?? (InputEnabled && Input.MouseMode == Input.MouseModeEnum.Captured ? InputSetup.MoveVector() : Vector2.Zero),
+            Run = ScriptedMove != null ? ScriptedRun : InputEnabled && Input.IsActionPressed(InputSetup.Run),
             ViewYaw = Rig.Yaw,
             ViewPitch = Role == Role.Hunter ? Rig.Pitch : 0f,
             Dt = dt,
@@ -75,8 +78,14 @@ public partial class LocalPlayer : Node3D
         input = Mover.Predict(input);
         _session.Tick(dt);
         _session.SendInput(input);
-        var (state, ack) = _session.LocalSnapshot();
-        Mover.Reconcile(state, ack);
+        if (_session.TryTakeAuthoritative(out var state, out uint ack))
+        {
+            var before = Mover.State.Position3;
+            Mover.Reconcile(state, ack);
+            // Correções pequenas são suavizadas visualmente; grandes (teleporte) aplicam-se logo.
+            var jump = before - Mover.State.Position3;
+            _visualOffset = jump.Length() < 2f ? _visualOffset + jump : Vector3.Zero;
+        }
     }
 
     public override void _Process(double delta) => SyncVisual((float)delta);
@@ -84,7 +93,8 @@ public partial class LocalPlayer : Node3D
     private void SyncVisual(float dt)
     {
         var s = Mover.State;
-        GlobalPosition = s.Position3;
+        _visualOffset *= MathF.Exp(-12f * dt);
+        GlobalPosition = s.Position3 + _visualOffset;
         Rotation = new Vector3(0, s.Yaw, 0);
         _animal?.UpdateLocomotion(s.Speed, Mover.Params.RunSpeed);
         _hunter?.UpdateLocomotion(s.Speed, dt);
@@ -100,6 +110,7 @@ public partial class LocalPlayer : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (!InputEnabled) return;
         if (e is InputEventMouseMotion m && Input.MouseMode == Input.MouseModeEnum.Captured)
             Rig.ApplyMouse(m.Relative);
         else if (e is InputEventMouseButton b && b.Pressed)
