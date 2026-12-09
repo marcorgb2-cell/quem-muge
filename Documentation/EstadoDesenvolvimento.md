@@ -33,8 +33,8 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 | 1. Planeamento | ✅ Concluída e aprovada |
 | 2. Base do jogo | ✅ Concluída (2026-12-09, 21 testes) |
 | 3. Multiplayer | ✅ Concluída (2026-12-09, 38 testes) |
-| 4. Áudio | ✅ Concluída (2026-12-09, 50 testes) — à espera de aprovação para a fase 5 |
-| 5. Mecânicas | ⏳ Por fazer |
+| 4. Áudio | ✅ Concluída (2026-12-09, 50 testes) |
+| 5. Mecânicas | ✅ Concluída (2026-12-09, 60 testes) — à espera de aprovação para a fase 6 |
 | 6. Interface | ⏳ Por fazer |
 | 7. Testes | ⏳ Por fazer |
 
@@ -118,11 +118,38 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   - Teste com 3 janelas: voz trocada entre processos, gravações recebidas por todos, desafio cumprido
     por um Animal, falhado por outro e destaque visto pelo Caçador.
 
+- **Fase 5 — Mecânicas** (10 testes novos, 1 com rede real; teste do áudio da fase 4 atualizado):
+  - NPCs no servidor (`Server/NpcBrain.cs`, `Server/MatchRules.cs`): uma manada por espécie em jogo
+    (quantidade configurável: "NPCs por manada"), o jogador nasce no meio da sua. Passeiam, param e
+    comem, com o MESMO movimento e velocidade dos jogadores (não atravessam árvores nem saem do mapa).
+    Enviados de forma compacta nos estados (posição, direção, velocidade), lista de espécies à parte.
+  - Tiros do Caçador (clique esquerdo, mira no centro, recarga 0,9 s, alcance 150 m) decididos pelo
+    servidor com compensação de atraso (vê o mundo como o Caçador o via, até 0,5 s atrás). Árvores,
+    rochas e relevo bloqueiam o tiro. Todos veem/ouvem o disparo (traço, impacto, som de tiro).
+  - NPC atingido: −30 s (configurável), foge durante o tempo configurado e faz o som gravado pelo
+    jogador da sua espécie, ouvido em 3D por todos.
+  - Animal atingido: +30 s (sem passar o tempo máximo), sai da ronda e passa a espectador (3.ª pessoa).
+  - Tempo da ronda (420 s inicial, máximo 600 s) e vitória: Caçador ganha se apanhar todos os Animais,
+    Animais ganham quando o tempo acaba. Se o Caçador sair, ganham os Animais.
+  - Pontuação só dos Animais: barulho perto do Caçador = 10 pontos/s × volume × proximidade, com teto
+    por segundo, usando o volume medido pelo servidor (modos "só proximidade" e "só intensidade").
+  - Rondas: resultados de 10 s, Caçador roda, pontos somados; no fim, classificação final no lobby.
+  - Tabela ao vivo no canto (apanhados esbatidos), relógio, "Ronda X de Y", mira do Caçador.
+  - Animal sem ligação continua em jogo controlado pelo servidor como um NPC.
+  - Teste com 3 janelas: partida completa de 3 rondas com Caçador automático (cada jogador foi
+    Caçador uma vez), NPCs atingidos, Animais apanhados, resultados e classificação final.
+    Capturas em `Documentation/Capturas/fase5_*.png`.
+
+### Limitações conhecidas (fase 5)
+- Com equipas automáticas TODOS os jogadores têm de gravar antes de começar (o Caçador roda e
+  cada um acaba por ser Animal). Com equipas manuais só os Animais.
+- O Caçador ainda não tem animação de disparo/recuo da arma nem efeitos de partículas (fase 6).
+- Equilíbrio (recarga, 10 pontos/s, tamanho das manadas) por afinar nos testes com amigos (fase 7).
+
 ### Limitações conhecidas (fase 4)
 - Testado com microfone simulado (som gerado). Ainda falta o teste com um microfone real
   (Windows pode pedir permissão de microfone para o jogo).
 - O medidor segue a descrição do documento; será ajustado quando houver a imagem de referência.
-- A pontuação por barulho perto do Caçador (que usa o volume medido pelo servidor) é da fase 5.
 
 ### Limitações conhecidas (fase 3)
 - Expulsão bane o id da sessão: quem reabrir o jogo recebe id novo e pode voltar a entrar.
@@ -134,10 +161,9 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 ### Limitações conhecidas (fase 2)
 - O Caçador é uma figura de formas simples (os packs aprovados não têm humano). Pode ser trocado depois.
 - A câmara de 3.ª pessoa não desvia de árvores (só do chão); pode atravessar folhagem.
-- As figuras do mostruário estão paradas: os NPCs com comportamento chegam na fase 5.
 
 ### Por implementar
-- Fases 5 a 7 (mecânicas do Caçador/NPCs/pontuação/tempo, acabamento da interface, testes finais).
+- Fase 6 (acabamento da interface e efeitos) e fase 7 (testes finais, incluindo PCs diferentes e microfone real).
 
 ## Como testar
 

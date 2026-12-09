@@ -10,7 +10,9 @@ namespace QuemMuge.Shared.Net;
 public static class NetConfig
 {
     /// <summary>Muda sempre que o formato das mensagens muda (clientes antigos são recusados).</summary>
-    public const int ProtocolVersion = 2;
+    public const int ProtocolVersion = 3;
+    /// <summary>Ids dos NPCs começam aqui (os jogadores têm ids pequenos).</summary>
+    public const int NpcIdBase = 1_000_000;
     /// <summary>Porta UDP do jogo (ENet). Se estiver ocupada, o servidor tenta as seguintes.</summary>
     public const int GamePort = 47810;
     public const int GamePortAttempts = 10;
@@ -37,6 +39,8 @@ public enum Msg : byte
     UploadRecording,
     /// <summary>Espectador: jogador que está a seguir (define onde "ouve").</summary>
     SpectateTarget,
+    /// <summary>Caçador dispara (instante do que via, direção).</summary>
+    Shoot,
     // Servidor → cliente
     Welcome = 64, Error, RoomList, RoomState, Kicked, Snapshot, RoomClosed,
     /// <summary>Voz de outro jogador, já filtrada por proximidade.</summary>
@@ -48,12 +52,24 @@ public enum Msg : byte
     ChallengeStart, ChallengeProgress, ChallengeEnd,
     /// <summary>Animais destacados por falharem desafios (só para Caçadores).</summary>
     Highlights,
+    /// <summary>Lista dos NPCs da ronda (espécie e variante de cada um).</summary>
+    NpcCatalog,
+    /// <summary>Tempo, ronda e pontuações (várias vezes por segundo).</summary>
+    MatchStatus,
+    /// <summary>Um tiro: de onde, até onde e o que atingiu.</summary>
+    ShotFired,
+    /// <summary>Fim de uma ronda (ou da partida): vencedor e pontuações.</summary>
+    RoundResult,
 }
 
 /// <summary>Equipa de um membro da sala.</summary>
 public enum Team : byte { Auto = 0, Hunter, Animal, Spectator }
 
 public enum RoomPhase : byte { Lobby = 0, Playing }
+
+public enum Winner : byte { None = 0, Animals, Hunters }
+
+public enum HitKind : byte { None = 0, World, Npc, Animal }
 
 public sealed class MemberInfo
 {
@@ -125,6 +141,7 @@ public sealed class PacketWriter
     public PacketWriter Str(string v) { _w.Write(v ?? ""); return this; }
     public PacketWriter Vec2(Vector2 v) { _w.Write(v.X); _w.Write(v.Y); return this; }
     public PacketWriter UShort(ushort v) { _w.Write(v); return this; }
+    public PacketWriter Vec3(Godot.Vector3 v) { _w.Write(v.X); _w.Write(v.Y); _w.Write(v.Z); return this; }
 
     /// <summary>Bloco de bytes com tamanho (até 65535).</summary>
     public PacketWriter Bytes(byte[] b)
@@ -186,6 +203,7 @@ public sealed class PacketReader
     public float Float() => _r.ReadSingle();
     public Vector2 Vec2() => new(Float(), Float());
     public ushort UShort() => _r.ReadUInt16();
+    public Godot.Vector3 Vec3() => new(Float(), Float(), Float());
 
     public byte[] Bytes(int max)
     {

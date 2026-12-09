@@ -38,6 +38,7 @@ public partial class SettingsForm : VBoxContainer
         new("HunterSpeed", "Velocidade do Caçador", "Jogabilidade", 1, 20, 0.25, "m/s"),
         new("AnimalSpeed", "Velocidade dos Animais (e NPCs)", "Jogabilidade", 1, 20, 0.25, "m/s"),
         new("NpcFleeSec", "Duração da fuga dos NPCs", "Jogabilidade", 1, 60, 1, "s"),
+        new("NpcsPerSpecies", "NPCs por manada (por espécie)", "Jogabilidade", 1, 30, 1, ""),
         new("FailHighlightSec", "Destaque de quem falha desafios", "Jogabilidade", 1, 120, 1, "s"),
         new("Scoring", "Sistema de pontuação", "Jogabilidade"),
         new("SoundDetectionRadius", "Distância de deteção de som", "Jogabilidade", 2, 200, 1, "m"),

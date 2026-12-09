@@ -36,6 +36,16 @@ public sealed class Room
     public IReadOnlyList<RoomMember> Members => _members;
     /// <summary>Gravações, voz por proximidade e desafios de som desta sala.</summary>
     public RoomAudio Audio { get; }
+    /// <summary>Regras da ronda em curso (NPCs, tiros, tempo, pontos); null no lobby.</summary>
+    public MatchRules Match { get; private set; }
+    public int Round { get; private set; }
+    /// <summary>Pontos acumulados nas rondas já terminadas desta partida.</summary>
+    public Dictionary<int, float> TotalScores { get; } = new();
+    /// <summary>Durante o intervalo entre rondas: hora (relógio do servidor) em que acaba.</summary>
+    public double? IntermissionUntil { get; private set; }
+    public const float IntermissionSec = 10f;
+    /// <summary>Mensagens das regras (tiros, resultados, lista de NPCs) a enviar.</summary>
+    public List<Outgoing> Outbox { get; } = new();
     /// <summary>Exige que todos os Animais tenham gravado o som antes de começar (desligado só em testes de regras).</summary>
     public bool RequireRecordings { get; set; } = true;
 
@@ -56,7 +66,11 @@ public sealed class Room
         Settings.AccessCode = code;
         Custom = custom;
         Audio = new RoomAudio(this);
+        Audio.LevelMeasured += (id, rms, now) => Match?.OnVoiceLevel(id, rms, now);
     }
+
+    private double _now;
+    private Random _roundRng = new();
 
     public RoomMember Get(int id) => _members.FirstOrDefault(m => m.Id == id);
     public bool IsHost(int id) => HostId == id;
@@ -81,6 +95,7 @@ public sealed class Room
         _members.Add(m);
         if (_members.Count == 1) HostId = id;
         Audio.OnJoined(id);
+        SendNpcCatalog(id);
         Touch();
         return null;
     }
@@ -100,6 +115,7 @@ public sealed class Room
         if (m == null) return;
         _members.Remove(m);
         Simulation?.RemovePlayer(id);
+        Match?.OnPlayerRemoved(id);
         Audio.OnLeft(id); // a gravação é apagada
         if (HostId == id) PickNewHost();
         Touch();
@@ -121,6 +137,7 @@ public sealed class Room
         if (m == null || m.DisconnectedAt == null) return;
         m.DisconnectedAt = null;
         m.Info.Connected = true;
+        SendNpcCatalog(id);
         if (Get(HostId) == null || Get(HostId).DisconnectedAt != null) HostId = id;
         Touch();
     }
@@ -128,7 +145,9 @@ public sealed class Room
     /// <summary>Remove quem passou do tempo de reconexão. Devolve true se a sala deve fechar.</summary>
     public bool Update(double now)
     {
+        _now = now;
         Audio.Update(now);
+        UpdateRounds(now);
         float grace = Phase == RoomPhase.Playing ? NetConfig.ReconnectGraceMatch : NetConfig.ReconnectGraceLobby;
         foreach (var m in _members.Where(m => m.DisconnectedAt != null && now - m.DisconnectedAt >= grace).ToList())
             Leave(m.Id);
@@ -262,10 +281,31 @@ public sealed class Room
 
     // ---------- Partida ----------
 
+    /// <summary>O anfitrião inicia a partida (todas as rondas).</summary>
     public string StartMatch(int actorId, int seed)
     {
         if (RequireHost(actorId) is string e) return e;
         if (Phase != RoomPhase.Lobby) return "A partida já está a decorrer.";
+        var participants = _members.Where(m => m.DisconnectedAt == null && m.Info.Team != Team.Spectator).ToList();
+        if (participants.Count < 2) return "São precisos pelo menos 2 jogadores.";
+        if (RequireRecordings && Settings.AutoTeams)
+        {
+            // Equipas automáticas: o Caçador roda a cada ronda, por isso todos podem vir a ser Animal.
+            var missing = participants.Where(m => !Audio.Recordings.ContainsKey(m.Id)).Select(m => m.Info.Name).ToList();
+            if (missing.Count > 0) return "Falta gravar o som do animal: " + string.Join(", ", missing) + ".";
+        }
+        Round = 0;
+        TotalScores.Clear();
+        _roundRng = new Random(seed);
+        return BeginRound(seed, strict: true);
+    }
+
+    /// <summary>
+    /// Começa uma ronda: equipas (o Caçador roda), espécies, mapa novo e NPCs. Com <paramref name="strict"/>
+    /// devolve erros; entre rondas, quem não pode jogar como Animal (sem gravação) fica a ver.
+    /// </summary>
+    private string BeginRound(int seed, bool strict)
+    {
         var players = _members.Where(m => m.DisconnectedAt == null && m.Info.Team != Team.Spectator).OrderBy(m => m.JoinOrder).ToList();
         if (players.Count < 2) return "São precisos pelo menos 2 jogadores.";
 
@@ -298,8 +338,17 @@ public sealed class Room
 
         if (RequireRecordings)
         {
-            var missing = Audio.MissingRecordings(animals);
-            if (missing.Count > 0) return "Falta gravar o som do animal: " + string.Join(", ", missing) + ".";
+            if (strict)
+            {
+                var missing = Audio.MissingRecordings(animals);
+                if (missing.Count > 0) return "Falta gravar o som do animal: " + string.Join(", ", missing) + ".";
+            }
+            else
+            {
+                spectators.AddRange(animals.Where(a => !Audio.Recordings.ContainsKey(a.Id)));
+                animals.RemoveAll(a => !Audio.Recordings.ContainsKey(a.Id));
+                if (animals.Count == 0) return "Não há Animais com som gravado para a ronda seguinte.";
+            }
         }
 
         // Espécies: únicas; quem não escolheu recebe uma livre.
@@ -326,24 +375,88 @@ public sealed class Room
         foreach (var m in _members) m.Info.PlayingAs = Team.Spectator;
         foreach (var h in hunters) { h.Info.PlayingAs = Team.Hunter; Simulation.AddPlayer(h.Id, Role.Hunter); }
         foreach (var a in animals) { a.Info.PlayingAs = Team.Animal; Simulation.AddPlayer(a.Id, Role.Animal, a.Info.SpeciesId, a.Info.Variant); }
+        Match = new MatchRules(Simulation, seed, id => Get(id)?.DisconnectedAt != null);
+        Round++;
+        IntermissionUntil = null;
         Phase = RoomPhase.Playing;
+        SendNpcCatalog(0);
         Touch();
         return null;
+    }
+
+    /// <summary>Lista dos NPCs (espécie/variante) para um jogador (ou 0 = todos).</summary>
+    private void SendNpcCatalog(int to)
+    {
+        if (Match == null || Phase != RoomPhase.Playing) return;
+        var w = new PacketWriter(Msg.NpcCatalog).Int(MatchId).Int(Match.Npcs.Count);
+        foreach (var n in Match.Npcs) w.Str(n.SpeciesId).Byte((byte)n.Variant);
+        Outbox.Add(new Outgoing(to, w, true));
+    }
+
+    /// <summary>Pontos de um jogador: rondas anteriores + ronda atual.</summary>
+    public float TotalScore(int id) => TotalScores.GetValueOrDefault(id) + (IntermissionUntil == null ? Match?.Scores.GetValueOrDefault(id) ?? 0 : 0);
+
+    private void UpdateRounds(double now)
+    {
+        if (Phase != RoomPhase.Playing || Match == null) return;
+        if (IntermissionUntil == null)
+        {
+            Match.Update(now);
+            if (Match.Winner == Winner.None) return;
+            // Ronda terminou: soma os pontos e mostra os resultados.
+            foreach (var (id, pts) in Match.Scores) TotalScores[id] = TotalScores.GetValueOrDefault(id) + pts;
+            bool final = Round >= Settings.Rounds;
+            Outbox.Add(new Outgoing(0, ResultPacket(final), true));
+            IntermissionUntil = now + IntermissionSec;
+            Touch();
+            return;
+        }
+        if (now < IntermissionUntil) return;
+        if (Round >= Settings.Rounds) { FinishMatch(); return; }
+        string err = BeginRound(_roundRng.Next(1, int.MaxValue), strict: false);
+        if (err != null)
+        {
+            Outbox.Add(new Outgoing(0, new PacketWriter(Msg.Error).Str("A partida terminou: " + err), true));
+            FinishMatch();
+        }
+    }
+
+    private PacketWriter ResultPacket(bool final)
+    {
+        var w = new PacketWriter(Msg.RoundResult).Bool(final).Int(Round).Int(Settings.Rounds)
+            .Byte((byte)Match.Winner).Str(Match.EndReason);
+        var shown = _members.Where(m => m.Info.PlayingAs is Team.Animal or Team.Hunter || TotalScores.ContainsKey(m.Id)).ToList();
+        w.Int(shown.Count);
+        foreach (var m in shown)
+            w.Int(m.Id).Str(m.Info.Name).Byte((byte)m.Info.PlayingAs).Bool(Match.IsAliveAnimal(m.Id))
+             .Float(Match.Scores.GetValueOrDefault(m.Id)).Float(TotalScores.GetValueOrDefault(m.Id));
+        return w;
+    }
+
+    private void FinishMatch()
+    {
+        Phase = RoomPhase.Lobby;
+        Simulation = null;
+        Match = null;
+        IntermissionUntil = null;
+        foreach (var m in _members) m.Info.PlayingAs = Team.Auto;
+        Touch();
     }
 
     public string EndMatch(int actorId)
     {
         if (RequireHost(actorId) is string e) return e;
         if (Phase != RoomPhase.Playing) return "Não há partida a decorrer.";
-        Phase = RoomPhase.Lobby;
-        Simulation = null;
-        foreach (var m in _members) m.Info.PlayingAs = Team.Auto;
-        Touch();
+        FinishMatch();
         return null;
     }
 
     public bool ApplyInput(int id, PlayerInput input) =>
-        Phase == RoomPhase.Playing && Simulation != null && Get(id)?.DisconnectedAt == null && Simulation.ApplyInput(id, input);
+        Phase == RoomPhase.Playing && Simulation != null && IntermissionUntil == null && Get(id)?.DisconnectedAt == null && Simulation.ApplyInput(id, input);
+
+    /// <summary>Disparo de um Caçador (o servidor decide o que foi atingido).</summary>
+    public ShotResult? Shoot(int id, double viewTime, float yaw, float pitch) =>
+        Phase == RoomPhase.Playing && IntermissionUntil == null && Get(id)?.DisconnectedAt == null ? Match?.Shoot(id, viewTime, yaw, pitch, _now) : null;
 
     public RoomInfo ToInfo() => new()
     {

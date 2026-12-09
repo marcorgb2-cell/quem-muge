@@ -23,6 +23,7 @@ public partial class LobbyScreen : Control
     private Label _recordInfo;
     private MicMeter _meter;
     private readonly Dictionary<int, Label> _talking = new();
+    private Label _results;
     private Label _info;
     private VBoxContainer _members;
     private GridContainer _species;
@@ -106,6 +107,10 @@ public partial class LobbyScreen : Control
         _status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _status.AddThemeColorOverride("font_color", new Color(1, 0.75f, 0.45f));
         left.AddChild(_status);
+
+        _results = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false };
+        _results.AddThemeColorOverride("font_color", new Color(0.85f, 1f, 0.85f));
+        left.AddChild(_results);
 
         var buttons = new HBoxContainer();
         _start = new Button { Text = "Iniciar partida" };
@@ -287,6 +292,12 @@ public partial class LobbyScreen : Control
             b.Pressed += () => _client.PickSpecies(mine == id ? "" : id);
             _species.AddChild(b);
         }
+
+        var res = _client.LastResult;
+        _results.Visible = res != null && res.Final;
+        if (_results.Visible)
+            _results.Text = $"Resultados da última partida ({res.Rounds} ronda{(res.Rounds == 1 ? "" : "s")}) — última ronda: {QuemMuge.Client.Game.ResultsText.Title(res, res.Entries.Count(e => e.role == Team.Hunter))}\n" +
+                            QuemMuge.Client.Game.ResultsText.Table(res);
 
         _form.Apply(settings, host && room.Custom && room.Phase == RoomPhase.Lobby);
         _customCheck.ButtonPressed = room.Custom;

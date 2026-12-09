@@ -26,7 +26,8 @@ namespace QuemMuge.Client;
 /// --qm-mic=som|silencio|alternado (microfone simulado), --qm-gravar (grava 2 s ao entrar no lobby),
 /// --qm-ptt (Pressionar para falar), --qm-desafio-em=&lt;s&gt; (anfitrião: força um desafio de som),
 /// --qm-calar-no-jogo (microfone simulado fica em silêncio na partida), --qm-captura-apos=&lt;s&gt;, --qm-mudo,
-/// --qm-abrir-som (abre as definições de som no lobby).
+/// --qm-abrir-som (abre as definições de som no lobby), --qm-cacar[=npc] (Caçador automático),
+/// --qm-captura-em=resultados (captura o ecrã de fim de ronda).
 /// </summary>
 public partial class App : Node
 {
@@ -67,6 +68,12 @@ public partial class App : Node
         Voice.ApplyPrefs(Profile.Audio);
         if (_args.ContainsKey("mudo")) AudioServer.SetBusMute(0, true);
         if (_args.Count > 0) Client.ErrorReceived += msg => GD.Print("[erro do servidor] " + msg);
+        Client.RoundEnded += r =>
+        {
+            if (_args.Count > 0) GD.Print($"[ronda {r.Round}/{r.Rounds}] {r.Winner}: {r.Reason}");
+            AutomationOnState("resultados");
+        };
+        Client.ShotFired += s => { if (_args.Count > 0) GD.Print($"[tiro] {s.Kind} alvo={s.TargetId}"); };
         Voice.RecordingFinished += err => { if (_args.Count > 0 && err != null) GD.Print("[gravação] " + err); };
         _browser = new LanBrowser();
         ShowMenu("");
@@ -156,7 +163,7 @@ public partial class App : Node
             Voice.AnchorFor = null;
             Voice.EnsureMic();
             SetScreen(lobby);
-            AutomationOnState("lobby");
+            AutomationOnState(Client.LastResult?.Final == true ? "final" : "lobby");
         }
     }
 
@@ -321,6 +328,33 @@ public partial class App : Node
         }
     }
 
+    /// <summary>Caçador automático (só para testes): vai até ao alvo mais próximo e dispara.</summary>
+    private async Task HuntLoop(string mode)
+    {
+        bool npcFirst = mode == "npc";
+        while (IsInsideTree())
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            if (CurrentScreen is not NetworkGame game || game.Player is not LocalPlayer lp) continue;
+            game.AutomationControlled = true;
+            if (Client.Me?.PlayingAs != Team.Hunter) { lp.ScriptedMove = null; continue; }
+            var cands = npcFirst ? game.Npcs.Values : game.Remotes.Values.Where(a => a.Role == Role.Animal);
+            var target = cands.OrderBy(a => a.GlobalPosition.DistanceTo(lp.GlobalPosition)).FirstOrDefault();
+            if (target == null) { lp.ScriptedMove = Vector2.Zero; continue; }
+            var eye = lp.GlobalPosition + Vector3.Up * MoverParams.HunterEyeHeight;
+            var d = target.GlobalPosition + Vector3.Up * target.Height * 0.5f - eye;
+            var flat = new Vector2(d.X, d.Z);
+            lp.Rig.Yaw = Movement.YawOf(flat.Normalized());
+            lp.Rig.Pitch = Mathf.Atan2(d.Y, flat.Length());
+            if (flat.Length() > 9f) { lp.ScriptedMove = new Vector2(0, 1); lp.ScriptedRun = true; }
+            else
+            {
+                lp.ScriptedMove = Vector2.Zero;
+                if (game.TryShoot() && npcFirst) npcFirst = false;
+            }
+        }
+    }
+
     private async Task ForceChallengeAfter(float seconds)
     {
         await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
@@ -368,6 +402,7 @@ public partial class App : Node
         }
         if (state == "jogo" && _args.ContainsKey("calar-no-jogo") && Voice.Mic is SimulatedMicSource sim)
             sim.Mode = SimulatedMicSource.Pattern.Silence;
+        if (state == "jogo" && _args.TryGetValue("cacar", out var huntMode)) _ = HuntLoop(huntMode);
         if (state == "jogo" && HostedServer != null && _args.TryGetValue("desafio-em", out var dsec))
             _ = ForceChallengeAfter(float.Parse(dsec, CultureInfo.InvariantCulture));
         if (state == "jogo" && _args.TryGetValue("mover", out var mv))

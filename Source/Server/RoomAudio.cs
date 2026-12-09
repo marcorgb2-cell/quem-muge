@@ -55,6 +55,8 @@ public sealed class RoomAudio
     public IReadOnlyDictionary<int, Challenge> Challenges => _challenges;
     /// <summary>Último nível de voz (RMS) medido de cada jogador e quando.</summary>
     public Dictionary<int, (float rms, double at)> LastLevel { get; } = new();
+    /// <summary>Cada bloco de voz medido (para a pontuação).</summary>
+    public event Action<int, float, double> LevelMeasured;
 
     public RoomAudio(Room room) => _room = room;
 
@@ -135,6 +137,7 @@ public sealed class RoomAudio
         if (pcm == null) return -1;
         float rms = AudioLevel.Rms(pcm);
         LastLevel[speakerId] = (rms, now);
+        LevelMeasured?.Invoke(speakerId, rms, now);
 
         if (_challenges.TryGetValue(speakerId, out var ch) && rms >= Threshold)
         {

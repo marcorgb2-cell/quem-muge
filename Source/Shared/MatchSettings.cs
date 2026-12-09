@@ -54,6 +54,8 @@ public sealed class MatchSettings
     /// <summary>Velocidade a correr dos Animais; também é a dos NPCs, para não os denunciar.</summary>
     public float AnimalSpeed { get; set; } = 5.0f;
     public int NpcFleeSec { get; set; } = 8;
+    /// <summary>NPCs em cada manada (uma manada por espécie em jogo; o jogador é mais um).</summary>
+    public int NpcsPerSpecies { get; set; } = 8;
     public int FailHighlightSec { get; set; } = 10;
     public ScoringMode Scoring { get; set; } = ScoringMode.IntensidadeEProximidade;
     /// <summary>Distância máxima ao Caçador para o som de um Animal dar pontos, em metros.</summary>
@@ -119,6 +121,7 @@ public sealed class MatchSettings
         HunterSpeed = ClampF(nameof(HunterSpeed), HunterSpeed, 1f, 20f);
         AnimalSpeed = ClampF(nameof(AnimalSpeed), AnimalSpeed, 1f, 20f);
         NpcFleeSec = ClampI(nameof(NpcFleeSec), NpcFleeSec, 1, 60);
+        NpcsPerSpecies = ClampI(nameof(NpcsPerSpecies), NpcsPerSpecies, 1, 30);
         FailHighlightSec = ClampI(nameof(FailHighlightSec), FailHighlightSec, 1, 120);
         if (!Enum.IsDefined(Scoring))
         {

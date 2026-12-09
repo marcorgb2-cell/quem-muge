@@ -13,8 +13,8 @@ namespace QuemMuge.Client.Game;
 
 /// <summary>
 /// A partida em rede vista neste PC: mapa (da semente da sala), o jogador local com
-/// previsão, os outros jogadores interpolados e, para espectadores, a câmara de
-/// espectador (sempre em 3.ª pessoa, mesmo a seguir o Caçador).
+/// previsão, os outros jogadores e os NPCs interpolados e, para espectadores, a câmara de
+/// espectador (sempre em 3.ª pessoa, mesmo a seguir o Caçador). As regras estão em NetworkGameRules.cs.
 /// </summary>
 public partial class NetworkGame : Node3D
 {
@@ -22,7 +22,8 @@ public partial class NetworkGame : Node3D
     public LocalPlayer Player { get; private set; }
     public WorldMap Map { get; private set; }
     public IReadOnlyDictionary<int, RemoteActor> Remotes => _remotes;
-    public bool IsSpectator => Client.Me?.PlayingAs == Team.Spectator;
+    /// <summary>Espectador: entrou a meio, ficou de fora, ou é um Animal que foi apanhado.</summary>
+    public bool IsSpectator => Client.Me?.PlayingAs == Team.Spectator || (Client.Me?.PlayingAs == Team.Animal && !Client.IsAlive(Client.PlayerId));
     /// <summary>Jogador que o espectador está a ver.</summary>
     public int SpectatingId { get; private set; }
 
@@ -71,6 +72,8 @@ public partial class NetworkGame : Node3D
         Client.ChallengeFinished += OnChallengeFinished;
         Client.ChallengeChanged += OnChallengeChanged;
         Client.HighlightsChanged += OnHighlightsChanged;
+        Client.ShotFired += OnShot;
+        Client.RoundEnded += OnRoundEnded;
         if (IsSpectator) _rig.SetThirdPerson(1.5f);
 
         // Voz: cada jogador fala da sua posição; o "ouvido" está no próprio jogador.
@@ -91,6 +94,8 @@ public partial class NetworkGame : Node3D
         Client.ChallengeFinished -= OnChallengeFinished;
         Client.ChallengeChanged -= OnChallengeChanged;
         Client.HighlightsChanged -= OnHighlightsChanged;
+        Client.ShotFired -= OnShot;
+        Client.RoundEnded -= OnRoundEnded;
         Voice.AnchorFor = null;
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
@@ -126,6 +131,7 @@ public partial class NetworkGame : Node3D
             _remotes[gone].QueueFree();
             _remotes.Remove(gone);
         }
+        UpdateNpcs();
         if (IsSpectator && (SpectatingId == 0 || !_remotes.ContainsKey(SpectatingId))) CycleSpectator(1);
     }
 
@@ -157,6 +163,8 @@ public partial class NetworkGame : Node3D
         float dt = (float)delta;
         float serverNow = _latestServerTime + (float)(Time.GetTicksMsec() / 1000.0 - _latestReceivedAt);
         foreach (var a in _remotes.Values) a.Render(serverNow, dt);
+        foreach (var a in _npcs.Values) a.Render(serverNow, dt);
+        CheckDeath();
         if (IsSpectator && _remotes.TryGetValue(SpectatingId, out var target))
             _rig.Follow(target.GlobalPosition, dt);
 
@@ -167,6 +175,7 @@ public partial class NetworkGame : Node3D
             _listener.GlobalTransform = new Transform3D(cam.GlobalBasis, ear.GlobalPosition + Vector3.Up * 1.2f);
 
         UpdateAudioUi();
+        UpdateRulesUi();
     }
 
     // ---------- Som: medidor, desafios, destaques ----------
@@ -176,7 +185,7 @@ public partial class NetworkGame : Node3D
     private void UpdateAudioUi()
     {
         if (_meter == null) return;
-        _meter.Visible = IsAnimal;
+        _meter.Visible = IsAnimal && !IsSpectator;
         _meter.Level = Voice.MeterLevel;
         _meter.Live = Voice.MicLive;
         string mode = Voice.Prefs.Mode == MicMode.AlwaysOn ? "Microfone: sempre ligado" : $"Microfone: mantém {InputSetup.KeyName((Key)Voice.Prefs.TalkKey)} para falar";
@@ -221,6 +230,7 @@ public partial class NetworkGame : Node3D
     {
         var ui = new CanvasLayer { Name = "UI" };
         AddChild(ui);
+        BuildRulesUi(ui);
         _hud = OutlinedLabel(new Vector2(16, 12));
         ui.AddChild(_hud);
         _overlay = OutlinedLabel(new Vector2(16, 60));
@@ -261,7 +271,7 @@ public partial class NetworkGame : Node3D
         csb.SetCornerRadiusAll(8);
         csb.SetContentMarginAll(12);
         _challengePanel.AddThemeStyleboxOverride("panel", csb);
-        Place(_challengePanel, Control.LayoutPreset.CenterTop, -340, 50, 340, 120);
+        Place(_challengePanel, Control.LayoutPreset.CenterTop, -340, 84, 340, 154);
         var cbox = new VBoxContainer();
         _challengeLabel = new Label { HorizontalAlignment = HorizontalAlignment.Center };
         _challengeLabel.AddThemeFontSizeOverride("font_size", 20);
@@ -273,7 +283,7 @@ public partial class NetworkGame : Node3D
 
         _toast = OutlinedLabel(Vector2.Zero);
         _toast.AddThemeFontSizeOverride("font_size", 22);
-        Place(_toast, Control.LayoutPreset.CenterTop, -400, 140, 400, 180);
+        Place(_toast, Control.LayoutPreset.CenterTop, -400, 170, 400, 210);
         _toast.HorizontalAlignment = HorizontalAlignment.Center;
         _toast.Visible = false;
         ui.AddChild(_toast);
@@ -335,7 +345,10 @@ public partial class NetworkGame : Node3D
             else if (IsSpectator && k.Keycode == Key.Q) CycleSpectator(-1);
         }
         else if (e is InputEventMouseButton b && b.Pressed && b.ButtonIndex == MouseButton.Left && !_menu.Visible)
-            Input.MouseMode = Input.MouseModeEnum.Captured;
+        {
+            if (Input.MouseMode == Input.MouseModeEnum.Captured) TryShoot();
+            else Input.MouseMode = Input.MouseModeEnum.Captured;
+        }
         else if (IsSpectator && e is InputEventMouseMotion m && Input.MouseMode == Input.MouseModeEnum.Captured)
             _rig.ApplyMouse(m.Relative);
     }

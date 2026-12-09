@@ -132,15 +132,24 @@ public static class Phase4AudioTests
     }
 
     [Test]
-    public static void StartMatch_RequiresAnimalRecordings()
+    public static void StartMatch_RequiresRecordings()
     {
+        // Equipas automáticas: o Caçador roda, por isso todos têm de gravar.
         var room = NewRoom(record: false);
-        string err = room.StartMatch(1, 5);
-        Assert.True(err != null && err.StartsWith("Falta gravar o som do animal:"), err);
         room.UploadRecording(2, Moo(1)); room.UploadRecording(3, Moo(1));
-        // Caçador nesta ronda é o jogador 1 (rotação começa no primeiro): não precisa de gravação.
+        string err = room.StartMatch(1, 5);
+        Assert.Equal("Falta gravar o som do animal: Ana.", err);
+        room.UploadRecording(1, Moo(1));
         Assert.Equal(null, room.StartMatch(1, 5));
-        Assert.Equal(Team.Hunter, room.Get(1).Info.PlayingAs);
+        room.EndMatch(1);
+
+        // Equipas manuais: só os Animais precisam.
+        var s = MatchSettings.Defaults(); s.AutoTeams = false;
+        var r2 = NewRoom(record: false, s: s);
+        r2.SetTeam(1, 1, Team.Hunter); r2.SetTeam(1, 2, Team.Animal); r2.SetTeam(1, 3, Team.Animal);
+        Assert.True(r2.StartMatch(1, 5)?.StartsWith("Falta gravar o som do animal: Bruno, Carla") == true);
+        r2.UploadRecording(2, Moo(1)); r2.UploadRecording(3, Moo(1));
+        Assert.Equal(null, r2.StartMatch(1, 5), "o Caçador não precisa de gravar");
     }
 
     // ---------- Voz por proximidade ----------

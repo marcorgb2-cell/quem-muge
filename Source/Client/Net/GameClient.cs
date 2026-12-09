@@ -9,6 +9,35 @@ namespace QuemMuge.Client.Net;
 
 public enum ClientStatus { Offline, Connecting, Online, Reconnecting }
 
+/// <summary>Estado da partida recebido do servidor (tempo, ronda, pontos, quem está vivo).</summary>
+public sealed class MatchStatusInfo
+{
+    public int MatchId;
+    public float TimeLeft;
+    public int Round;
+    public int Rounds;
+    /// <summary>Segundos até à ronda seguinte (negativo = a ronda está a decorrer).</summary>
+    public float IntermissionLeft = -1;
+    public Winner Winner;
+    public int NpcHits;
+    public Dictionary<int, (float round, float total, bool alive)> Players = new();
+    public double ReceivedAt;
+    public bool InIntermission => IntermissionLeft >= 0;
+}
+
+/// <summary>Um tiro visto por todos.</summary>
+public readonly record struct ShotInfo(int ShooterId, Vector3 From, Vector3 To, HitKind Kind, int TargetId);
+
+/// <summary>Resultado de uma ronda (ou da partida, se Final).</summary>
+public sealed class RoundResultInfo
+{
+    public bool Final;
+    public int Round, Rounds;
+    public Winner Winner;
+    public string Reason = "";
+    public List<(int id, string name, Team role, bool alive, float round, float total)> Entries = new();
+}
+
 /// <summary>Desafio de som recebido do servidor.</summary>
 public sealed class ChallengeInfo
 {
@@ -43,6 +72,16 @@ public partial class GameClient : Node
     public uint SnapshotAck { get; private set; }
     public Dictionary<int, MoverState> SnapshotActors { get; } = new();
     public int SnapshotsReceived { get; private set; }
+    /// <summary>NPCs do último estado: (posição, yaw, velocidade escalar), pela ordem do catálogo.</summary>
+    public List<(Vector2 pos, float yaw, float speed)> SnapshotNpcs { get; } = new();
+    /// <summary>Espécie e variante de cada NPC da ronda atual.</summary>
+    public List<(string species, int variant)> NpcCatalog { get; } = new();
+    public int NpcCatalogMatch { get; private set; } = -1;
+    public MatchStatusInfo MatchState { get; private set; }
+    public RoundResultInfo LastResult { get; private set; }
+    public event Action<ShotInfo> ShotFired;
+    public event Action<RoundResultInfo> RoundEnded;
+    public event Action NpcCatalogChanged;
 
     public event Action Connected;
     public event Action<string> ConnectionFailed;
@@ -292,6 +331,41 @@ public partial class GameClient : Node
                 }
                 break;
             }
+            case Msg.NpcCatalog:
+            {
+                int match = r.Int();
+                int n = r.Count(4096);
+                NpcCatalog.Clear();
+                for (int i = 0; i < n; i++) NpcCatalog.Add((r.Str(32), r.Byte()));
+                NpcCatalogMatch = match;
+                NpcCatalogChanged?.Invoke();
+                break;
+            }
+            case Msg.MatchStatus:
+            {
+                var st = new MatchStatusInfo
+                {
+                    MatchId = r.Int(), TimeLeft = r.Float(), Round = r.Int(), Rounds = r.Int(),
+                    IntermissionLeft = r.Float(), Winner = (Winner)r.Byte(), NpcHits = r.Int(), ReceivedAt = Now,
+                };
+                int n = r.Count(NetConfig.MaxClientsPerServer);
+                for (int i = 0; i < n; i++) st.Players[r.Int()] = (r.Float(), r.Float(), r.Bool());
+                MatchState = st;
+                break;
+            }
+            case Msg.ShotFired:
+                ShotFired?.Invoke(new ShotInfo(r.Int(), r.Vec3(), r.Vec3(), (HitKind)r.Byte(), r.Int()));
+                break;
+            case Msg.RoundResult:
+            {
+                var res = new RoundResultInfo { Final = r.Bool(), Round = r.Int(), Rounds = r.Int(), Winner = (Winner)r.Byte(), Reason = r.Str(256) };
+                int n = r.Count(NetConfig.MaxClientsPerServer);
+                for (int i = 0; i < n; i++)
+                    res.Entries.Add((r.Int(), r.Str(NetConfig.MaxNameLength), (Team)r.Byte(), r.Bool(), r.Float(), r.Float()));
+                LastResult = res;
+                RoundEnded?.Invoke(res);
+                break;
+            }
             case Msg.Highlights:
             {
                 int n = r.Count(NetConfig.MaxClientsPerServer);
@@ -309,6 +383,15 @@ public partial class GameClient : Node
                 if (Room == null || match != Room.MatchId) return; // de uma partida anterior
                 SnapshotActors.Clear();
                 for (int i = 0; i < n; i++) SnapshotActors[r.Int()] = r.Mover();
+                int nn = r.Count(4096);
+                SnapshotNpcs.Clear();
+                for (int i = 0; i < nn; i++)
+                {
+                    var pos = r.Vec2();
+                    float yaw = QuemMuge.Server.GameServer.DequantizeYaw(r.UShort());
+                    float speed = r.Byte() / 10f;
+                    SnapshotNpcs.Add((pos, yaw, speed));
+                }
                 SnapshotMatch = match;
                 SnapshotTime = time;
                 SnapshotAck = ack;
@@ -362,6 +445,12 @@ public partial class GameClient : Node
 
     /// <summary>Espectador: diz ao servidor quem está a seguir (para ouvir à volta dessa pessoa).</summary>
     public void SetSpectateTarget(int playerId) => Send(new PacketWriter(Msg.SpectateTarget).Int(playerId), true);
+
+    /// <summary>Caçador dispara: <paramref name="viewTime"/> = instante (relógio do servidor) do que estava a ver.</summary>
+    public void Shoot(float viewTime, float yaw, float pitch) => Send(new PacketWriter(Msg.Shoot).Float(viewTime).Float(yaw).Float(pitch), true);
+
+    /// <summary>Este jogador está vivo na ronda (Caçadores estão sempre).</summary>
+    public bool IsAlive(int id) => MatchState == null || MatchState.MatchId != Room?.MatchId || !MatchState.Players.TryGetValue(id, out var e) || e.alive;
 
     public bool IsHighlighted(int playerId) => Highlights.TryGetValue(playerId, out var until) && Now < until;
 

@@ -38,6 +38,9 @@ public partial class GameServer : Node
     private readonly Dictionary<Room, int> _sentVersion = new();
     private int _nextPlayerId = 1;
     private float _snapshotTimer;
+    private float _statusTimer;
+    /// <summary>Envios por segundo do estado da partida (tempo, pontos, vivos).</summary>
+    public const int StatusRate = 5;
     private LanDiscovery _discovery;
 
     /// <summary>Arranca na primeira porta livre a partir de <paramref name="port"/>. Devolve o erro ou null.</summary>
@@ -113,6 +116,12 @@ public partial class GameServer : Node
         {
             _snapshotTimer = 0;
             SendSnapshots();
+        }
+        _statusTimer += dt;
+        if (_statusTimer >= 1f / StatusRate)
+        {
+            _statusTimer = 0;
+            SendMatchStatus();
         }
     }
 
@@ -199,6 +208,15 @@ public partial class GameServer : Node
             case Msg.SpectateTarget:
                 room?.Audio.SetSpectateTarget(s.PlayerId, r.Int());
                 return;
+            case Msg.Shoot:
+            {
+                float viewTime = r.Float(), yaw = r.Float(), pitch = r.Float();
+                if (room == null) return;
+                room.Shoot(s.PlayerId, viewTime, yaw, pitch);
+                FlushAudio(room);
+                BroadcastRoomChanges();
+                return;
+            }
             default: return;
         }
         if (error != null) Send(peerId, new PacketWriter(Msg.Error).Str(error), true);
@@ -270,7 +288,13 @@ public partial class GameServer : Node
     /// <summary>Envia as mensagens de áudio pendentes da sala (gravações, voz, desafios, destaques).</summary>
     private void FlushAudio(Room room)
     {
-        var box = room.Audio.Outbox;
+        FlushBox(room, room.Outbox);
+        if (room.Match != null) FlushBox(room, room.Match.Outbox);
+        FlushBox(room, room.Audio.Outbox);
+    }
+
+    private void FlushBox(Room room, List<Outgoing> box)
+    {
         if (box.Count == 0) return;
         foreach (var o in box)
         {
@@ -295,6 +319,27 @@ public partial class GameServer : Node
         // Quem já não está em nenhuma sala (expulso, sala fechada) recebe a indicação.
     }
 
+    public static ushort QuantizeYaw(float yaw) => (ushort)Math.Round((Mathf.Wrap(yaw, -MathF.PI, MathF.PI) + MathF.PI) / MathF.Tau * 65535f);
+    public static float DequantizeYaw(ushort q) => q / 65535f * MathF.Tau - MathF.PI;
+
+    /// <summary>Tempo, ronda, intervalo e pontos de cada jogador (todos os membros da sala).</summary>
+    private void SendMatchStatus()
+    {
+        foreach (var room in Rooms.Rooms.Where(r => r.Phase == RoomPhase.Playing && r.Match != null))
+        {
+            var m = room.Match;
+            float inter = room.IntermissionUntil is double until ? (float)Math.Max(0, until - Now) : -1f;
+            var w = new PacketWriter(Msg.MatchStatus).Int(room.MatchId).Float(m.TimeLeft).Int(room.Round).Int(room.Settings.Rounds)
+                .Float(inter).Byte((byte)m.Winner).Int(m.NpcHits);
+            var list = room.Members.Where(x => x.Info.PlayingAs is Team.Animal or Team.Hunter).ToList();
+            w.Int(list.Count);
+            foreach (var x in list)
+                w.Int(x.Id).Float(room.IntermissionUntil == null ? m.Scores.GetValueOrDefault(x.Id) : 0f).Float(room.TotalScore(x.Id))
+                 .Bool(x.Info.PlayingAs == Team.Hunter || m.IsAliveAnimal(x.Id));
+            foreach (var s in ConnectedMembers(room)) Send(s.PeerId, w, reliable: false);
+        }
+    }
+
     private void SendSnapshots()
     {
         foreach (var room in Rooms.Rooms.Where(r => r.Phase == RoomPhase.Playing && r.Simulation != null))
@@ -305,6 +350,13 @@ public partial class GameServer : Node
                 uint ack = room.Simulation.Players.TryGetValue(s.PlayerId, out var me) ? me.LastSeq : 0;
                 var w = new PacketWriter(Msg.Snapshot).Int(room.MatchId).Float((float)Now).UInt(ack).Int(players.Count);
                 foreach (var p in players) w.Int(p.Id).Mover(p.State);
+                // NPCs em formato compacto (a altura calcula-se no cliente pelo mapa).
+                var npcs = room.Match?.Npcs;
+                w.Int(npcs?.Count ?? 0);
+                if (npcs != null)
+                    foreach (var n in npcs)
+                        w.Float(n.State.Position.X).Float(n.State.Position.Y).UShort(QuantizeYaw(n.State.Yaw))
+                         .Byte((byte)Math.Clamp((int)MathF.Round(n.State.Speed * 10f), 0, 255));
                 Send(s.PeerId, w, reliable: false);
             }
         }
