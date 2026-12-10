@@ -34,8 +34,8 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 | 2. Base do jogo | ✅ Concluída (2026-12-09, 21 testes) |
 | 3. Multiplayer | ✅ Concluída (2026-12-09, 38 testes) |
 | 4. Áudio | ✅ Concluída (2026-12-09, 50 testes) |
-| 5. Mecânicas | ✅ Concluída (2026-12-09, 60 testes) — à espera de aprovação para a fase 6 |
-| 6. Interface | ⏳ Por fazer |
+| 5. Mecânicas | ✅ Concluída (2026-12-09, 60 testes) |
+| 6. Interface | ✅ Concluída (2026-12-10, 67 testes) — à espera de aprovação para a fase 7 |
 | 7. Testes | ⏳ Por fazer |
 
 ## Funcionalidades
@@ -140,10 +140,42 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
     Caçador uma vez), NPCs atingidos, Animais apanhados, resultados e classificação final.
     Capturas em `Documentation/Capturas/fase5_*.png`.
 
+- **Fase 6 — Interface** (7 testes novos + verificações a mais no teste de rede da fase 5; protocolo v4):
+  - Aspeto comum (`Client/UI/UiTheme.cs`): botões, painéis, separadores, listas e caixas com as mesmas cores.
+  - Menu principal e lobby com o próprio mapa animado por trás (`MenuBackdrop.cs`).
+  - Retratos dos animais e do Caçador desenhados a partir dos modelos 3D (`SpeciesIcons.cs`), usados na
+    tabela de pontos, no lobby (jogadores e botões de espécie) e nos resultados.
+  - Lobby: cartões por jogador (retrato, anfitrião, equipa, som gravado, sem ligação, "a falar"), espécies com
+    imagem, "Copiar código", botão "Testar microfone" (ouvir-se) junto à gravação, estado "Tudo pronto /
+    falta gravar", resultados finais abertos automaticamente e botão "Resultados da última partida".
+  - Tabela de classificação na partida: posição, retrato, nome e pontos; linhas dos apanhados escurecidas;
+    aviso de jogador sem ligação.
+  - Ecrã de resultados (`ResultsView.cs`), na pausa entre rondas e no fim: equipa vencedora, pontuações
+    (ronda, total, desafios cumpridos/falhados), animais encontrados (por quem e a que minuto) e estatísticas
+    da ronda (duração, tiros, precisão, NPCs atingidos e tempo perdido, desafios). O servidor envia estes dados.
+  - Personalização individual (`SettingsPanel.cs`, só neste PC, guardada no perfil): separadores Som e microfone
+    (microfone, modo, tecla, sensibilidade/ganho, corte de ruído, volumes, teste com medidor), Volume dos
+    jogadores (volume 0–200 % ou silenciar cada jogador), Gráficos (ecrã inteiro, sincronização vertical,
+    limite de imagens, qualidade/sombras, resolução 3D, relva baixa, mostrar FPS) e Controlos (sensibilidade
+    do rato, inverter eixo vertical, campo de visão, lista de teclas).
+  - Efeitos: recuo e clarão da arma, partículas no impacto, marcador de acerto na mira, NPC atingido reage
+    antes de fugir, animal apanhado faz a animação de cair.
+  - Ajuda de controlos na partida (aparece no início de cada ronda; F1 mostra/esconde).
+  - Corrigido: os ecrãs criados no arranque ficavam com tamanho 0 (âncoras), por isso o menu antigo não
+    ocupava o ecrã todo.
+  - Teste com 3 janelas: partida de 3 rondas, lobby, definições e resultados.
+    Capturas em `Documentation/Capturas/fase6_*.png`.
+
+### Limitações conhecidas (fase 6)
+- Baixar "Relva baixa e pedras" só reduz relva curta, trevos, pedras, flores e cogumelos; a relva alta,
+  arbustos e fetos (esconderijos) ficam sempre, para ninguém ganhar vantagem. Muda a partir da ronda seguinte.
+- O volume de cada jogador é guardado pelo nome (os ids mudam a cada ligação).
+- O medidor do microfone continua feito a partir da descrição (falta a imagem de referência).
+- O Caçador continua a ser uma figura de formas simples.
+
 ### Limitações conhecidas (fase 5)
 - Com equipas automáticas TODOS os jogadores têm de gravar antes de começar (o Caçador roda e
   cada um acaba por ser Animal). Com equipas manuais só os Animais.
-- O Caçador ainda não tem animação de disparo/recuo da arma nem efeitos de partículas (fase 6).
 - Equilíbrio (recarga, 10 pontos/s, tamanho das manadas) por afinar nos testes com amigos (fase 7).
 
 ### Limitações conhecidas (fase 4)
@@ -156,14 +188,14 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 - Se o PC que aloja o servidor fechar o jogo, a sala termina (não há migração do servidor).
 - O Windows pode pedir autorização da firewall na primeira vez que se aloja.
 - Ainda não testado com PCs diferentes (só vários processos no mesmo PC); fica para a fase 7.
-- A interface é funcional mas simples; o acabamento visual é da fase 6.
 
 ### Limitações conhecidas (fase 2)
 - O Caçador é uma figura de formas simples (os packs aprovados não têm humano). Pode ser trocado depois.
 - A câmara de 3.ª pessoa não desvia de árvores (só do chão); pode atravessar folhagem.
 
 ### Por implementar
-- Fase 6 (acabamento da interface e efeitos) e fase 7 (testes finais, incluindo PCs diferentes e microfone real).
+- Fase 7 (testes finais: vários jogadores em PCs diferentes, os dois modos de microfone com microfone real,
+  todas as condições de vitória, reconexões, permissões do anfitrião, correção de erros de sincronização).
 
 ## Como testar
 
