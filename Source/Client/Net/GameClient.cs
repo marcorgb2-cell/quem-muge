@@ -35,8 +35,19 @@ public sealed class RoundResultInfo
     public int Round, Rounds;
     public Winner Winner;
     public string Reason = "";
-    public List<(int id, string name, Team role, bool alive, float round, float total)> Entries = new();
+    public List<ResultEntry> Entries = new();
+    /// <summary>Estatísticas da ronda.</summary>
+    public float Elapsed, TimeLeft;
+    public int Shots, NpcHits, NpcCount;
+    /// <summary>Animais encontrados: quem, por quem, a que segundo da ronda.</summary>
+    public List<(int id, int by, float at)> Caught = new();
+    public int AnimalHits => Caught.Count;
+    public float Accuracy => Shots == 0 ? 0 : (float)Caught.Count / Shots;
+    public string NameOf(int id) => Entries.Find(e => e.id == id)?.name ?? "?";
 }
+
+/// <summary>Uma linha dos resultados.</summary>
+public sealed record ResultEntry(int id, string name, Team role, bool alive, float round, float total, string species, int challengesOk, int challengesFailed);
 
 /// <summary>Desafio de som recebido do servidor.</summary>
 public sealed class ChallengeInfo
@@ -361,7 +372,10 @@ public partial class GameClient : Node
                 var res = new RoundResultInfo { Final = r.Bool(), Round = r.Int(), Rounds = r.Int(), Winner = (Winner)r.Byte(), Reason = r.Str(256) };
                 int n = r.Count(NetConfig.MaxClientsPerServer);
                 for (int i = 0; i < n; i++)
-                    res.Entries.Add((r.Int(), r.Str(NetConfig.MaxNameLength), (Team)r.Byte(), r.Bool(), r.Float(), r.Float()));
+                    res.Entries.Add(new ResultEntry(r.Int(), r.Str(NetConfig.MaxNameLength), (Team)r.Byte(), r.Bool(), r.Float(), r.Float(), r.Str(32), r.Byte(), r.Byte()));
+                res.Elapsed = r.Float(); res.TimeLeft = r.Float(); res.Shots = r.Int(); res.NpcHits = r.Int(); res.NpcCount = r.Int();
+                int c = r.Count(NetConfig.MaxClientsPerServer);
+                for (int i = 0; i < c; i++) res.Caught.Add((r.Int(), r.Int(), r.Float()));
                 LastResult = res;
                 RoundEnded?.Invoke(res);
                 break;

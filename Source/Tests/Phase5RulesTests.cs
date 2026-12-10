@@ -362,6 +362,17 @@ public static class Phase5RulesTests
             await Until(() => result != null, "resultados");
             Assert.Equal(Winner.Hunters, result.Winner);
             Assert.True(result.Final, "1 ronda: resultado final");
+            // Estatísticas da ronda (fase 6: ecrã de resultados).
+            Assert.Equal(2, result.Shots, "tiros");
+            Assert.Equal(1, result.NpcHits, "NPCs atingidos");
+            Assert.Equal(6, result.NpcCount, "NPCs em jogo");
+            Assert.Equal(1, result.Caught.Count, "animais encontrados");
+            Assert.Equal(b.PlayerId, result.Caught[0].id);
+            Assert.Equal(host.PlayerId, result.Caught[0].by, "apanhado pelo Caçador");
+            Assert.True(result.Caught[0].at > 0 && result.Caught[0].at <= result.Elapsed + 0.01f, "segundo em que foi apanhado");
+            Assert.Near(0.5f, result.Accuracy, 1e-3f, "precisão: 1 animal em 2 tiros");
+            Assert.True(result.Elapsed > 1f, "duração da ronda");
+            Assert.Equal(b.Room.Members.First(m => m.Id == b.PlayerId).SpeciesId, result.Entries.First(e => e.id == b.PlayerId).species, "espécie para o retrato");
             await Until(() => b.Room.Phase == RoomPhase.Lobby, "de volta ao lobby", 60 * 14);
         }
         finally

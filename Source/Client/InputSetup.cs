@@ -27,8 +27,11 @@ public static class InputSetup
     }
 
     /// <summary>Muda a tecla de falar (definições pessoais).</summary>
+    public static Key CurrentTalkKey { get; private set; } = Godot.Key.V;
+
     public static void SetTalkKey(Key key)
     {
+        CurrentTalkKey = key;
         if (!InputMap.HasAction(Talk)) InputMap.AddAction(Talk);
         InputMap.ActionEraseEvents(Talk);
         InputMap.ActionAddEvent(Talk, new InputEventKey { PhysicalKeycode = key });

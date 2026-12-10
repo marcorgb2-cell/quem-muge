@@ -27,7 +27,8 @@ namespace QuemMuge.Client;
 /// --qm-ptt (Pressionar para falar), --qm-desafio-em=&lt;s&gt; (anfitrião: força um desafio de som),
 /// --qm-calar-no-jogo (microfone simulado fica em silêncio na partida), --qm-captura-apos=&lt;s&gt;, --qm-mudo,
 /// --qm-abrir-som (abre as definições de som no lobby), --qm-cacar[=npc] (Caçador automático),
-/// --qm-captura-em=resultados (captura o ecrã de fim de ronda).
+/// --qm-captura-em=menu|resultados|final (menu, fim de ronda, lobby depois da partida),
+/// --qm-abrir-som[=som|jogadores|graficos|controlos] (abre as definições nesse separador).
 /// </summary>
 public partial class App : Node
 {
@@ -54,6 +55,16 @@ public partial class App : Node
         if (_args.TryGetValue("nome", out var nm)) Profile.Name = nm;
 
         InputSetup.Ensure();
+        UiTheme.Apply();
+        _screens = new Control { Name = "Ecras", MouseFilter = Control.MouseFilterEnum.Ignore };
+        AddChild(_screens);
+        GetViewport().SizeChanged += FitScreens;
+        var icons = new Node { Name = "Retratos" };
+        AddChild(icons);
+        SpeciesIcons.Init(icons);
+        if (_args.ContainsKey("monitor") || _args.ContainsKey("screenshot")) Profile.Graphics.Fullscreen = false; // testes: sempre em janela
+        Profile.Graphics.Apply(GetTree().Root);
+        BuildFpsCounter();
         Client = new GameClient { Name = "Cliente" };
         AddChild(Client);
         Client.Connected += () => { var a = _onConnected; _onConnected = null; a?.Invoke(); };
@@ -78,6 +89,7 @@ public partial class App : Node
         _browser = new LanBrowser();
         ShowMenu("");
         RunAutomation();
+        AutomationOnState("menu");
     }
 
     public override void _ExitTree()
@@ -86,8 +98,23 @@ public partial class App : Node
         Profile?.Save();
     }
 
+    private bool _settingsOpen;
+    private Control _screens;
+
+    private void FitScreens()
+    {
+        if (_screens == null) return;
+        _screens.Position = Vector2.Zero;
+        _screens.Size = GetViewport().GetVisibleRect().Size;
+    }
+
     public override void _Process(double delta)
     {
+        if (_fps != null)
+        {
+            _fps.Visible = GraphicsPrefs.Current.ShowFps;
+            if (_fps.Visible) _fps.Text = $"{Engine.GetFramesPerSecond():0} FPS";
+        }
         _browser.Poll();
         double now = Time.GetTicksMsec() / 1000.0;
         if (_menu != null)
@@ -112,10 +139,13 @@ public partial class App : Node
 
     private void SetScreen(Node screen)
     {
-        if (CurrentScreen != null) { RemoveChild(CurrentScreen); CurrentScreen.QueueFree(); }
+        if (CurrentScreen != null) { CurrentScreen.GetParent()?.RemoveChild(CurrentScreen); CurrentScreen.QueueFree(); }
         CurrentScreen = screen;
         _menu = screen as MainMenu;
-        AddChild(screen);
+        // Ecrãs de interface ficam dentro de um contentor com o tamanho da janela (assim as
+        // âncoras "ecrã inteiro" funcionam sempre, mesmo no primeiro ecrã criado no arranque).
+        if (screen is Control) { FitScreens(); _screens.AddChild(screen); }
+        else AddChild(screen);
     }
 
     public void ShowMenu(string message)
@@ -133,7 +163,7 @@ public partial class App : Node
             menu.RefreshRequested += () => _browser.Query();
             menu.SandboxRequested += () => SetScreen(new SandboxGame { Name = "Teste" });
             menu.StopServerRequested += StopHostedServer;
-            menu.AudioSettingsRequested += () => OpenAudioSettings(menu);
+            menu.SettingsRequested += tab => OpenSettings(menu, tab);
             _browser.Query();
         }
         Input.MouseMode = Input.MouseModeEnum.Visible;
@@ -151,7 +181,7 @@ public partial class App : Node
             _shownMatch = room.MatchId;
             var game = new NetworkGame(Client, Voice);
             game.LeaveRequested += LeaveRoom;
-            game.AudioSettingsRequested += () => OpenAudioSettings(game);
+            game.SettingsRequested += tab => OpenSettings(game, tab);
             SetScreen(game);
             AutomationOnState("jogo");
         }
@@ -159,7 +189,7 @@ public partial class App : Node
         {
             var lobby = new LobbyScreen(Client, Voice) { Name = "Lobby", HostAddresses = HostAddressText() };
             lobby.LeaveRequested += LeaveRoom;
-            lobby.AudioSettingsRequested += () => OpenAudioSettings(lobby);
+            lobby.SettingsRequested += tab => OpenSettings(lobby, tab);
             Voice.AnchorFor = null;
             Voice.EnsureMic();
             SetScreen(lobby);
@@ -176,17 +206,33 @@ public partial class App : Node
         ShowMenu("Saíste da sala.");
     }
 
-    /// <summary>Abre as definições de som por cima do ecrã atual; guarda no perfil ao fechar.</summary>
-    public void OpenAudioSettings(Node over)
+    private Label _fps;
+
+    private void BuildFpsCounter()
     {
+        var layer = new CanvasLayer { Layer = 50 };
+        _fps = new Label { Position = new Vector2(8, 4), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _fps.AddThemeColorOverride("font_outline_color", Colors.Black);
+        _fps.AddThemeConstantOverride("outline_size", 6);
+        _fps.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
+        _fps.Position = new Vector2(8, -30);
+        layer.AddChild(_fps);
+        AddChild(layer);
+    }
+
+    /// <summary>Abre as definições pessoais por cima do ecrã atual; guarda no perfil ao fechar.</summary>
+    public void OpenSettings(Node over, SettingsTab tab = SettingsTab.Som)
+    {
+        if (_settingsOpen) return;
+        _settingsOpen = true;
         var layer = new CanvasLayer { Layer = 20 };
         var dim = new ColorRect { Color = new Color(0, 0, 0, 0.5f) };
-        dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        dim.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         layer.AddChild(dim);
         var center = new CenterContainer();
-        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         layer.AddChild(center);
-        var panel = new AudioSettingsPanel(Voice, Profile.Audio);
+        var panel = new SettingsPanel(Voice, Profile, Client, tab);
         var room = Client.Room;
         if (room != null) panel.AudioLevelThreshold = QuemMuge.Shared.Audio.AudioLevel.ToMeter(MatchSettings.FromJson(room.SettingsJson).MinSoundIntensity);
         center.AddChild(panel);
@@ -195,6 +241,7 @@ public partial class App : Node
         bool micWasOn = Voice.Mic != null;
         panel.Closed += () =>
         {
+            _settingsOpen = false;
             Profile.Save();
             layer.QueueFree();
             if (!micWasOn && Client.Room == null) Voice.ReleaseMic();
@@ -369,15 +416,22 @@ public partial class App : Node
         GetTree().Quit();
     }
 
+    private static SettingsTab ParseTab(string s) => s switch
+    {
+        "jogadores" => SettingsTab.Jogadores, "graficos" => SettingsTab.Graficos, "controlos" => SettingsTab.Controlos, _ => SettingsTab.Som,
+    };
+
     private readonly HashSet<string> _automationDone = new();
 
     private async void AutomationOnState(string state)
     {
         if (!_automationDone.Add(state)) return;
+        if (state == "menu" && _args.TryGetValue("abrir-som", out var menuTab) && _args.GetValueOrDefault("captura-em") == "menu")
+            OpenSettings(CurrentScreen, ParseTab(menuTab));
         if (state == "lobby")
         {
             if (_args.TryGetValue("especie", out var sp)) Client.PickSpecies(sp);
-            if (_args.ContainsKey("abrir-som")) OpenAudioSettings(CurrentScreen);
+            if (_args.TryGetValue("abrir-som", out var tabName)) OpenSettings(CurrentScreen, ParseTab(tabName));
             if (_args.ContainsKey("gravar"))
             {
                 Voice.StartRecording();

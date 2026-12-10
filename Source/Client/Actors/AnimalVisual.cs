@@ -95,6 +95,17 @@ public partial class AnimalVisual : Node3D
         Play(anim, PlaybackSpeed(anim, speed));
     }
 
+    /// <summary>Toca uma animação uma só vez e fica na última pose (ex.: cair).</summary>
+    public void PlayOnce(AnimalAnim anim, float blend = 0.1f)
+    {
+        string name = Resolve(AnimName(anim));
+        if (_player == null || name == null) return;
+        _player.GetAnimation(name).LoopMode = Animation.LoopModeEnum.None;
+        _player.SpeedScale = 1f;
+        Current = anim;
+        _player.Play(name, blend);
+    }
+
     public void Play(AnimalAnim anim, float speedScale = 1f, float blend = 0.2f)
     {
         if (_player == null) return;

@@ -26,74 +26,90 @@ public partial class MainMenu : Control
     public event Action RefreshRequested;
     public event Action SandboxRequested;
     public event Action StopServerRequested;
-    public event Action AudioSettingsRequested;
+    public event Action<SettingsTab> SettingsRequested;
 
     private FoundRoom[] _rooms = Array.Empty<FoundRoom>();
     private Button _stopServer;
 
     public override void _Ready()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
-        var bg = new ColorRect { Color = new Color(0.12f, 0.17f, 0.12f) };
-        bg.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(bg);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        if (!OS.GetCmdlineUserArgs().Contains("--qm-sem-fundo")) AddChild(new MenuBackdrop());
+        else AddChild(new ColorRect { Color = new Color(0.1f, 0.14f, 0.11f), AnchorRight = 1, AnchorBottom = 1 });
 
         var center = new CenterContainer();
-        center.SetAnchorsPreset(LayoutPreset.FullRect);
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(center);
-        var root = new VBoxContainer { CustomMinimumSize = new Vector2(860, 0) };
-        root.AddThemeConstantOverride("separation", 10);
+        var root = new VBoxContainer { CustomMinimumSize = new Vector2(980, 0) };
+        root.AddThemeConstantOverride("separation", 12);
         center.AddChild(root);
 
         var title = new Label { Text = "Quem Muge?", HorizontalAlignment = HorizontalAlignment.Center };
-        title.AddThemeFontSizeOverride("font_size", 48);
+        title.AddThemeFontSizeOverride("font_size", 72);
+        title.AddThemeColorOverride("font_color", UiTheme.Gold);
+        title.AddThemeColorOverride("font_outline_color", new Color(0.1f, 0.07f, 0.02f));
+        title.AddThemeConstantOverride("outline_size", 14);
         root.AddChild(title);
+        var sub = new Label { Text = "Esconde-te entre os animais… ou descobre quem está a fingir.", HorizontalAlignment = HorizontalAlignment.Center };
+        sub.AddThemeColorOverride("font_outline_color", Colors.Black);
+        sub.AddThemeConstantOverride("outline_size", 6);
+        root.AddChild(sub);
 
+        var nameCard = UiTheme.Card();
         var nameRow = new HBoxContainer();
-        nameRow.AddChild(new Label { Text = "O teu nome:", CustomMinimumSize = new Vector2(120, 0) });
-        NameEdit = new LineEdit { MaxLength = 20, CustomMinimumSize = new Vector2(260, 0) };
+        nameRow.AddThemeConstantOverride("separation", 10);
+        nameRow.AddChild(new Label { Text = "O teu nome:" });
+        NameEdit = new LineEdit { MaxLength = 20, CustomMinimumSize = new Vector2(280, 0) };
         nameRow.AddChild(NameEdit);
-        root.AddChild(nameRow);
+        nameRow.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        var settingsBtn = new Button { Text = "Definições" , TooltipText = "Som, microfone, volume dos jogadores, gráficos e controlos" };
+        settingsBtn.Pressed += () => SettingsRequested?.Invoke(SettingsTab.Som);
+        nameRow.AddChild(settingsBtn);
+        var sandbox = new Button { Text = "Treinar sozinho", TooltipText = "Modo de teste sem rede: experimenta o Caçador e os animais" };
+        sandbox.Pressed += () => SandboxRequested?.Invoke();
+        nameRow.AddChild(sandbox);
+        nameCard.AddChild(nameRow);
+        root.AddChild(nameCard);
 
         var columns = new HBoxContainer();
-        columns.AddThemeConstantOverride("separation", 16);
+        columns.AddThemeConstantOverride("separation", 14);
         root.AddChild(columns);
 
         // --- Alojar ---
-        var host = Section(columns, "Alojar uma sala");
+        var host = Section(columns, "Alojar uma sala", "O teu PC fica como servidor; os amigos entram pela rede (LAN, Hamachi, Radmin ou ZeroTier).");
         host.AddChild(new Label { Text = "Nome da sala:" });
         RoomNameEdit = new LineEdit { MaxLength = 32 };
         host.AddChild(RoomNameEdit);
         PublicCheck = new CheckBox { Text = "Sala pública (aparece na lista)", ButtonPressed = true };
         host.AddChild(PublicCheck);
-        var quick = new Button { Text = "Partida rápida (predefinições)" };
+        var quick = new Button { Text = "Partida rápida  (predefinições)", CustomMinimumSize = new Vector2(0, 40) };
         quick.Pressed += () => HostRequested?.Invoke(false);
         host.AddChild(quick);
-        var custom = new Button { Text = "Partida personalizada" };
+        var custom = new Button { Text = "Partida personalizada", CustomMinimumSize = new Vector2(0, 40) };
         custom.Pressed += () => HostRequested?.Invoke(true);
         host.AddChild(custom);
-        ServerInfo = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(380, 0) };
+        ServerInfo = UiTheme.Hint("", 400);
         host.AddChild(ServerInfo);
         _stopServer = new Button { Text = "Fechar o meu servidor", Visible = false };
         _stopServer.Pressed += () => StopServerRequested?.Invoke();
         host.AddChild(_stopServer);
 
         // --- Entrar ---
-        var join = Section(columns, "Entrar numa sala");
-        join.AddChild(new Label { Text = "Código da sala:" });
-        CodeEdit = new LineEdit { MaxLength = 8, PlaceholderText = "ex.: K7QF2M" };
-        join.AddChild(CodeEdit);
-        join.AddChild(new Label { Text = "Ligar por IP (opcional):" });
-        AddressEdit = new LineEdit { PlaceholderText = "ex.: 25.12.34.56 ou 25.12.34.56:47810" };
-        join.AddChild(AddressEdit);
-        var joinBtn = new Button { Text = "Entrar" };
+        var join = Section(columns, "Entrar numa sala", "Escreve o código que o anfitrião te deu ou escolhe uma sala da lista.");
+        var codeRow = new HBoxContainer();
+        CodeEdit = new LineEdit { MaxLength = 8, PlaceholderText = "Código, ex.: K7QF2M", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        codeRow.AddChild(CodeEdit);
+        var joinBtn = new Button { Text = "Entrar", CustomMinimumSize = new Vector2(110, 0) };
         joinBtn.Pressed += () => JoinRequested?.Invoke();
-        join.AddChild(joinBtn);
+        codeRow.AddChild(joinBtn);
+        join.AddChild(codeRow);
+        AddressEdit = new LineEdit { PlaceholderText = "Ligar por IP (opcional), ex.: 25.12.34.56" };
+        join.AddChild(AddressEdit);
         CodeEdit.TextSubmitted += _ => JoinRequested?.Invoke();
         AddressEdit.TextSubmitted += _ => JoinRequested?.Invoke();
 
-        join.AddChild(new Label { Text = "Salas públicas na rede (LAN / Hamachi / Radmin / ZeroTier):" });
-        RoomsList = new ItemList { CustomMinimumSize = new Vector2(380, 150) };
+        join.AddChild(new Label { Text = "Salas públicas na rede:" });
+        RoomsList = new ItemList { CustomMinimumSize = new Vector2(400, 150) };
         RoomsList.ItemActivated += i => { if (i < _rooms.Length) JoinFoundRequested?.Invoke(_rooms[i]); };
         join.AddChild(RoomsList);
         var listButtons = new HBoxContainer();
@@ -111,31 +127,28 @@ public partial class MainMenu : Control
 
         Status = new Label { HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         Status.AddThemeColorOverride("font_color", new Color(1, 0.8f, 0.5f));
+        Status.AddThemeColorOverride("font_outline_color", Colors.Black);
+        Status.AddThemeConstantOverride("outline_size", 6);
         root.AddChild(Status);
 
-        var extra = new HBoxContainer();
-        var sandbox = new Button { Text = "Modo de teste sozinho (sem rede)" };
-        sandbox.Pressed += () => SandboxRequested?.Invoke();
-        extra.AddChild(sandbox);
-        var audio = new Button { Text = "Definições de som e microfone" };
-        audio.Pressed += () => AudioSettingsRequested?.Invoke();
-        extra.AddChild(audio);
-        root.AddChild(extra);
+        var version = new Label { Text = "v" + (string)ProjectSettings.GetSetting("application/config/version", ""), Modulate = new Color(1, 1, 1, 0.6f) };
+        version.SetAnchorsPreset(LayoutPreset.BottomRight);
+        version.Position = new Vector2(-90, -30);
+        AddChild(version);
     }
 
-    private static VBoxContainer Section(Container parent, string title)
+    private static VBoxContainer Section(Container parent, string title, string hint)
     {
-        var panel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var panel = UiTheme.Card();
+        panel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 6);
+        box.AddThemeConstantOverride("separation", 8);
         panel.AddChild(box);
-        var t = new Label { Text = title };
-        t.AddThemeFontSizeOverride("font_size", 20);
-        box.AddChild(t);
+        box.AddChild(UiTheme.Title(title, 22));
+        box.AddChild(UiTheme.Hint(hint, 380));
         parent.AddChild(panel);
         return box;
     }
-
     public void SetRooms(System.Collections.Generic.IEnumerable<FoundRoom> rooms)
     {
         var sorted = rooms.Where(r => r.Room.Public).OrderBy(r => r.Room.Name).ToArray();

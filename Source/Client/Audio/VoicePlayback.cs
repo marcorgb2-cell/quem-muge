@@ -92,6 +92,8 @@ public sealed class VoiceStream
     public double LastPacketAt { get; private set; }
     public Node Anchor { get; private set; }
     public float Level { get; private set; }
+    /// <summary>Volume individual deste jogador (definição pessoal de quem ouve).</summary>
+    public float Gain { get; set; } = 1f;
 
     private readonly JitterBuffer _jitter = new();
     private readonly VoiceDecoder _decoder = new();
@@ -147,7 +149,7 @@ public sealed class VoiceStream
             var step = _jitter.Next(out var packet);
             if (step == JitterBuffer.Step.Wait) break;
             float[] pcm = step == JitterBuffer.Step.Play ? _decoder.Decode(packet) ?? _decoder.Conceal() : _decoder.Conceal();
-            for (int i = 0; i < pcm.Length; i++) _buf[i] = new Vector2(pcm[i], pcm[i]);
+            for (int i = 0; i < pcm.Length; i++) { float x = Math.Clamp(pcm[i] * Gain, -1f, 1f); _buf[i] = new Vector2(x, x); }
             _playback.PushBuffer(_buf);
             levelSum += AudioLevel.Rms(pcm); levelN++;
         }

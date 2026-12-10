@@ -22,8 +22,11 @@ public partial class CameraRig : Node3D
     public float Pitch { get; set; } = 0.35f;
     public float Distance { get; set; } = 5f;
     public float PivotHeight { get; set; } = 1.2f;
-    /// <summary>Sensibilidade do rato (rad por píxel). Passa para as definições pessoais na fase 6.</summary>
+    /// <summary>Sensibilidade base do rato (rad por píxel); multiplicada pela opção pessoal.</summary>
     public float MouseSensitivity { get; set; } = 0.0028f;
+    private static GraphicsPrefs G => GraphicsPrefs.Current;
+    private float Sens => MouseSensitivity * G.MouseSensitivity;
+    private float DyFactor => G.InvertY ? -1f : 1f;
 
     /// <summary>Função de altura do terreno, para a câmara não entrar no chão.</summary>
     public Func<float, float, float> GroundHeight { get; set; }
@@ -57,11 +60,12 @@ public partial class CameraRig : Node3D
     /// <summary>Aplica movimento do rato (já com o rato capturado).</summary>
     public void ApplyMouse(Vector2 relative)
     {
-        Yaw = Mathf.Wrap(Yaw - relative.X * MouseSensitivity, -MathF.PI, MathF.PI);
+        Yaw = Mathf.Wrap(Yaw - relative.X * Sens, -MathF.PI, MathF.PI);
+        float dy = relative.Y * Sens * DyFactor;
         if (Mode == CameraMode.FirstPerson)
-            Pitch = Math.Clamp(Pitch - relative.Y * MouseSensitivity, CameraMath.MinFirstPersonPitch, CameraMath.MaxFirstPersonPitch);
+            Pitch = Math.Clamp(Pitch - dy, CameraMath.MinFirstPersonPitch, CameraMath.MaxFirstPersonPitch);
         else
-            Pitch = Math.Clamp(Pitch + relative.Y * MouseSensitivity, CameraMath.MinOrbitPitch, CameraMath.MaxOrbitPitch);
+            Pitch = Math.Clamp(Pitch + dy, CameraMath.MinOrbitPitch, CameraMath.MaxOrbitPitch);
     }
 
     public void Zoom(float delta)
@@ -72,6 +76,7 @@ public partial class CameraRig : Node3D
     /// <summary>Coloca a câmara para o alvo (posição no chão) neste frame.</summary>
     public void Follow(Vector3 targetGround, float dt)
     {
+        Camera.Fov = Mode == CameraMode.FirstPerson ? G.Fov : G.Fov - 5f;
         if (Mode == CameraMode.FirstPerson)
         {
             GlobalPosition = targetGround + Vector3.Up * MoverParams.HunterEyeHeight;

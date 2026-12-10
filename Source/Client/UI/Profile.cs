@@ -11,6 +11,8 @@ public sealed class Profile
     public string LastRoomName { get; set; } = "";
     /// <summary>Definições pessoais de som e microfone.</summary>
     public QuemMuge.Client.Audio.AudioPrefs Audio { get; set; } = new();
+    /// <summary>Opções gráficas e de controlo.</summary>
+    public GraphicsPrefs Graphics { get; set; } = new();
 
     public const string Path = "user://perfil.json";
 
@@ -26,6 +28,8 @@ public sealed class Profile
             var p = JsonSerializer.Deserialize<Profile>(FileAccess.GetFileAsString(path)) ?? new Profile();
             p.Audio ??= new();
             p.Audio.Sanitize();
+            p.Graphics ??= new();
+            p.Graphics.Sanitize();
             return p;
         }
         catch (JsonException) { return new Profile { Name = "Jogador" }; }

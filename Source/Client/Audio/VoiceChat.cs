@@ -192,6 +192,7 @@ public partial class VoiceChat : Node
         {
             if (now - s.LastPacketAt > 5) { s.Free(); _streams.Remove(s.SpeakerId); continue; }
             s.SetAnchor(AnchorFor?.Invoke(s.SpeakerId), _voices2D, ProximityRadius * 1.2f);
+            s.Gain = Prefs.VolumeFor(Client?.Room?.Members.FirstOrDefault(m => m.Id == s.SpeakerId)?.Name);
             s.Pump();
         }
         if (_loopStream != null) { _loopStream.SetAnchor(null, _voices2D, 1); _loopStream.Pump(); }

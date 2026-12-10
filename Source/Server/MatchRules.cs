@@ -50,6 +50,11 @@ public sealed class MatchRules
     public HashSet<int> Caught { get; } = new();
     public List<Outgoing> Outbox { get; } = new();
     public int NpcHits { get; private set; }
+    /// <summary>Estatísticas da ronda (ecrã de resultados).</summary>
+    public int ShotsFired { get; private set; }
+    public float Elapsed { get; private set; }
+    /// <summary>Animais encontrados: quem, por que Caçador e a que segundo da ronda.</summary>
+    public List<(int id, int by, float at)> CaughtLog { get; } = new();
 
     private readonly Func<int, bool> _isAway;
     private readonly Random _rng;
@@ -140,6 +145,7 @@ public sealed class MatchRules
         if (Winner != Winner.None || dt <= 0) { RecordHistory(now); return; }
 
         TimeLeft -= dt;
+        Elapsed += dt;
         foreach (var n in Npcs)
             n.State = Movement.Step(n.State, n.Brain.Think(n.State, dt), n.Params, Sim.Map);
 
@@ -228,6 +234,7 @@ public sealed class MatchRules
         if (_lastShot.TryGetValue(hunterId, out var last) && now - last < ShotCooldown - 0.05) return null;
         if (!float.IsFinite(yaw) || !float.IsFinite(pitch)) return null;
         _lastShot[hunterId] = now;
+        ShotsFired++;
         pitch = Math.Clamp(pitch, -PlayerInput.MaxPitch, PlayerInput.MaxPitch);
 
         Vector3 origin = hunter.State.Position3 + Vector3.Up * MoverParams.HunterEyeHeight;
@@ -274,6 +281,7 @@ public sealed class MatchRules
                 break;
             case HitKind.Animal:
                 Caught.Add(target);
+                CaughtLog.Add((target, hunterId, Elapsed));
                 Sim.RemovePlayer(target);
                 _awayBrains.Remove(target);
                 TimeLeft = Math.Min(Settings.MaxTimeSec, TimeLeft + Settings.PlayerHitBonusSec);

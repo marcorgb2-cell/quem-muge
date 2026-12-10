@@ -17,6 +17,7 @@ public partial class RemoteActor : Node3D
     public int PlayerId { get; private set; }
     public Role Role { get; private set; }
     public SpeciesInfo Species { get; private set; }
+    public int Variant { get; private set; }
     public float RunSpeed { get; set; } = 5f;
     /// <summary>Altura aproximada (para a câmara de espectador).</summary>
     public float Height => Role == Role.Hunter ? 1.85f : Species?.Height ?? 1f;
@@ -71,7 +72,7 @@ public partial class RemoteActor : Node3D
 
     public static RemoteActor Create(int playerId, Role role, SpeciesInfo species, int variant)
     {
-        var a = new RemoteActor { Name = $"Jogador_{playerId}", PlayerId = playerId, Role = role, Species = species };
+        var a = new RemoteActor { Name = $"Jogador_{playerId}", PlayerId = playerId, Role = role, Species = species, Variant = variant };
         if (role == Role.Animal && species != null)
         {
             a._animal = AnimalVisual.Create(species, variant);
@@ -115,12 +116,22 @@ public partial class RemoteActor : Node3D
         return _buffer[^1].state; // sem dados mais recentes: fica no último
     }
 
+    private double _reactUntil;
+
+    /// <summary>Reação a um tiro (NPC atingido): um instante de susto antes de fugir.</summary>
+    public void React()
+    {
+        if (_animal == null || !_animal.HasAnimation(AnimalAnim.HitReact)) return;
+        _animal.Play(AnimalAnim.HitReact, 1.3f, 0.05f);
+        _reactUntil = Time.GetTicksMsec() / 1000.0 + 0.3;
+    }
+
     public void Render(float serverTime, float dt)
     {
         var s = Sample(serverTime - InterpolationDelay);
         GlobalPosition = s.Position3;
         Rotation = new Vector3(0, s.Yaw, 0);
-        _animal?.UpdateLocomotion(s.Speed, RunSpeed);
+        if (Time.GetTicksMsec() / 1000.0 >= _reactUntil) _animal?.UpdateLocomotion(s.Speed, RunSpeed);
         _hunter?.UpdateLocomotion(s.Speed, dt);
     }
 }

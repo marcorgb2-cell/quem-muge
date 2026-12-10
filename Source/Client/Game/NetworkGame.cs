@@ -29,7 +29,7 @@ public partial class NetworkGame : Node3D
 
     /// <summary>Pedido para voltar ao lobby/menu (tratado pela App).</summary>
     public event System.Action LeaveRequested;
-    public event System.Action AudioSettingsRequested;
+    public event System.Action<UI.SettingsTab> SettingsRequested;
     public VoiceChat Voice { get; }
 
     private readonly Dictionary<int, RemoteActor> _remotes = new();
@@ -47,6 +47,9 @@ public partial class NetworkGame : Node3D
     private ProgressBar _challengeBar;
     private Label _toast;
     private double _toastUntil;
+    private PanelContainer _help;
+    private Label _helpText;
+    private double _helpUntil;
     private float _latestServerTime;
     private double _latestReceivedAt;
 
@@ -199,7 +202,10 @@ public partial class NetworkGame : Node3D
             _challengeLabel.Text = $"DESAFIO DE SOM!  Faz barulho durante {ch.Required:0.0} s (pode ser aos bocados)  ·  {left:0} s";
             _challengeBar.Value = ch.Required <= 0 ? 0 : ch.Progress / ch.Required * 100;
         }
-        _toast.Visible = Time.GetTicksMsec() / 1000.0 < _toastUntil;
+        _toast.Visible = Time.GetTicksMsec() / 1000.0 < _toastUntil && !InIntermission;
+        _help.Visible = Time.GetTicksMsec() / 1000.0 < _helpUntil;
+        if (_help.Visible)
+            _helpText.Text = ControlsHelp.Text(IsSpectator ? "espectador" : Client.Me?.PlayingAs == Team.Hunter ? "cacador" : "animal") + "\nF1 — mostrar/esconder esta ajuda";
         foreach (var (id, a) in _remotes) a.SetHighlighted(Client.IsHighlighted(id));
     }
 
@@ -238,17 +244,24 @@ public partial class NetworkGame : Node3D
         ui.AddChild(_overlay);
 
         var panel = new PanelContainer { Visible = false };
-        var box = new VBoxContainer { CustomMinimumSize = new Vector2(260, 0) };
+        panel.AddThemeStyleboxOverride("panel", UiTheme.Box(new Color(0.06f, 0.08f, 0.07f, 0.95f), UiTheme.Gold, 10, 16));
+        var box = new VBoxContainer { CustomMinimumSize = new Vector2(300, 0) };
+        box.AddThemeConstantOverride("separation", 8);
         panel.AddChild(box);
-        box.AddChild(new Label { Text = "Menu", HorizontalAlignment = HorizontalAlignment.Center });
+        var menuTitle = UiTheme.Title("Menu", 24);
+        menuTitle.HorizontalAlignment = HorizontalAlignment.Center;
+        box.AddChild(menuTitle);
         var resume = new Button { Text = "Continuar" };
         resume.Pressed += () => ShowMenu(false);
         box.AddChild(resume);
         var end = _endButton = new Button { Text = "Terminar partida (anfitrião)" };
         end.Pressed += () => { Client.EndMatch(); ShowMenu(false); };
         box.AddChild(end);
-        var audio = new Button { Text = "Definições de som" };
-        audio.Pressed += () => { ShowMenu(false); Input.MouseMode = Input.MouseModeEnum.Visible; AudioSettingsRequested?.Invoke(); };
+        var help = new Button { Text = "Controlos (F1)" };
+        help.Pressed += () => { ShowMenu(false); ToggleHelp(true); };
+        box.AddChild(help);
+        var audio = new Button { Text = "Definições" };
+        audio.Pressed += () => { ShowMenu(false); Input.MouseMode = Input.MouseModeEnum.Visible; SettingsRequested?.Invoke(UI.SettingsTab.Som); };
         box.AddChild(audio);
         var leave = new Button { Text = "Sair da sala" };
         leave.Pressed += () => LeaveRequested?.Invoke();
@@ -287,6 +300,16 @@ public partial class NetworkGame : Node3D
         _toast.HorizontalAlignment = HorizontalAlignment.Center;
         _toast.Visible = false;
         ui.AddChild(_toast);
+
+        // Ajuda dos controlos: aparece no início de cada ronda e com F1.
+        _help = new PanelContainer();
+        _help.AddThemeStyleboxOverride("panel", UiTheme.Box(new Color(0, 0, 0, 0.6f), new Color(1, 1, 1, 0.1f), 8, 10));
+        Place(_help, Control.LayoutPreset.CenterBottom, -330, -150, 330, -24);
+        _help.GrowVertical = Control.GrowDirection.Begin;
+        _helpText = new Label { HorizontalAlignment = HorizontalAlignment.Center };
+        _help.AddChild(_helpText);
+        ui.AddChild(_help);
+        _helpUntil = Time.GetTicksMsec() / 1000.0 + 10;
         UpdateHud();
         UpdateOverlay();
     }
@@ -318,7 +341,7 @@ public partial class NetworkGame : Node3D
             _ => "Espectador",
         };
         string spect = IsSpectator && SpectatingId != 0 ? $" · a ver {Member(SpectatingId)?.Name} (Q/E muda)" : "";
-        _hud.Text = $"Sala {Client.Room.Code} · {role}{spect} · Esc menu";
+        _hud.Text = $"Sala {Client.Room.Code} · {role}{spect} · Esc menu · F1 controlos";
     }
 
     private void UpdateOverlay()
@@ -326,6 +349,8 @@ public partial class NetworkGame : Node3D
         if (_overlay == null) return;
         _overlay.Text = Client.Status == ClientStatus.Reconnecting ? "Ligação perdida — a tentar voltar a ligar…" : "";
     }
+
+    private void ToggleHelp(bool show) => _helpUntil = show ? double.MaxValue : 0;
 
     private void ShowMenu(bool show)
     {
@@ -341,6 +366,7 @@ public partial class NetworkGame : Node3D
         if (e is InputEventKey k && k.Pressed && !k.Echo)
         {
             if (k.Keycode == Key.Escape) ShowMenu(!_menu.Visible);
+            else if (k.Keycode == Key.F1) ToggleHelp(!_help.Visible);
             else if (IsSpectator && k.Keycode == Key.E) CycleSpectator(1);
             else if (IsSpectator && k.Keycode == Key.Q) CycleSpectator(-1);
         }

@@ -428,8 +428,16 @@ public sealed class Room
         var shown = _members.Where(m => m.Info.PlayingAs is Team.Animal or Team.Hunter || TotalScores.ContainsKey(m.Id)).ToList();
         w.Int(shown.Count);
         foreach (var m in shown)
+        {
+            var ch = Audio.ChallengeStats.GetValueOrDefault(m.Id);
             w.Int(m.Id).Str(m.Info.Name).Byte((byte)m.Info.PlayingAs).Bool(Match.IsAliveAnimal(m.Id))
-             .Float(Match.Scores.GetValueOrDefault(m.Id)).Float(TotalScores.GetValueOrDefault(m.Id));
+             .Float(Match.Scores.GetValueOrDefault(m.Id)).Float(TotalScores.GetValueOrDefault(m.Id))
+             .Str(m.Info.SpeciesId ?? "").Byte((byte)Math.Min(255, ch.ok)).Byte((byte)Math.Min(255, ch.failed));
+        }
+        // Estatísticas da ronda.
+        w.Float(Match.Elapsed).Float(Math.Max(0, Match.TimeLeft)).Int(Match.ShotsFired).Int(Match.NpcHits).Int(Match.Npcs.Count);
+        w.Int(Match.CaughtLog.Count);
+        foreach (var (id, by, at) in Match.CaughtLog) w.Int(id).Int(by).Float(at);
         return w;
     }
 

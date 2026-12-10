@@ -192,9 +192,13 @@ public sealed class RoomAudio
 
     // ---------- Desafios de som ----------
 
+    /// <summary>Desafios desta ronda por jogador: cumpridos e falhados.</summary>
+    public Dictionary<int, (int ok, int failed)> ChallengeStats { get; } = new();
+
     public void OnMatchStarted(double now)
     {
         _challenges.Clear();
+        ChallengeStats.Clear();
         _highlightUntil.Clear();
         _nextChallengeAt = now + _room.Settings.ChallengeIntervalSec;
         _lastHighlightKey = "";
@@ -264,6 +268,8 @@ public sealed class RoomAudio
     private void FinishChallenge(int playerId, Challenge ch, bool success, double now)
     {
         _challenges.Remove(playerId);
+        var st = ChallengeStats.GetValueOrDefault(playerId);
+        ChallengeStats[playerId] = success ? (st.ok + 1, st.failed) : (st.ok, st.failed + 1);
         Outbox.Add(new Outgoing(playerId, new PacketWriter(Msg.ChallengeEnd).Int(ch.Id).Bool(success), true));
         if (!success) _highlightUntil[playerId] = now + _room.Settings.FailHighlightSec;
     }

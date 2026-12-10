@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace QuemMuge.Client.Audio;
@@ -22,6 +24,17 @@ public sealed class AudioPrefs
     public float VoiceVolume { get; set; } = 1f;
     /// <summary>Volume dos sons dos animais/NPCs e efeitos (0–1.5).</summary>
     public float EffectsVolume { get; set; } = 1f;
+    /// <summary>Volume individual da voz de cada jogador (pelo nome; 0 = silenciado). Sem entrada = 100%.</summary>
+    public Dictionary<string, float> PlayerVolumes { get; set; } = new();
+
+    public float VolumeFor(string name) => name != null && PlayerVolumes.TryGetValue(name, out var v) ? v : 1f;
+
+    public void SetVolumeFor(string name, float v)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        v = Math.Clamp(v, 0f, 2f);
+        if (MathF.Abs(v - 1f) < 0.001f) PlayerVolumes.Remove(name); else PlayerVolumes[name] = v;
+    }
 
     public void Sanitize()
     {
@@ -32,5 +45,9 @@ public sealed class AudioPrefs
         NoiseGate = Math.Clamp(float.IsFinite(NoiseGate) ? NoiseGate : 0.012f, 0f, 0.2f);
         VoiceVolume = Math.Clamp(float.IsFinite(VoiceVolume) ? VoiceVolume : 1f, 0f, 1.5f);
         EffectsVolume = Math.Clamp(float.IsFinite(EffectsVolume) ? EffectsVolume : 1f, 0f, 1.5f);
+        PlayerVolumes ??= new();
+        foreach (var k in PlayerVolumes.Keys.ToList())
+            if (string.IsNullOrEmpty(k) || !float.IsFinite(PlayerVolumes[k])) PlayerVolumes.Remove(k);
+            else PlayerVolumes[k] = Math.Clamp(PlayerVolumes[k], 0f, 2f);
     }
 }

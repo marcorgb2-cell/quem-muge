@@ -69,12 +69,21 @@ public static class MapBuilder
             // Os modelos do pack têm tamanhos de "cenário de fantasia"; normaliza para alturas
             // realistas ao lado dos animais (a erva alta continua a dar para esconder uma raposa).
             float baseScale = DecorHeight[group.Key.Kind] / MathF.Max(0.01f, LoadMergedMesh(model).GetAabb().Size.Y);
-            var transforms = group.Select(d => Placement(map, d.Position, d.Yaw, d.Scale * baseScale, sink: 0.02f)).ToList();
+            var items = group.AsEnumerable();
+            // Opção gráfica pessoal: menos decoração BAIXA. Esconderijos (relva alta, arbustos, fetos) ficam sempre.
+            float density = QuemMuge.Client.GraphicsPrefs.Current.DecorDensity;
+            if (density < 0.999f && IsLowDecor(group.Key.Kind))
+                items = items.Where((d, i) => (uint)(i * 2654435761u) % 1000u < density * 1000f);
+            var transforms = items.Select(d => Placement(map, d.Position, d.Yaw, d.Scale * baseScale, sink: 0.02f)).ToList();
+            if (transforms.Count == 0) continue;
             bool shadows = group.Key.Kind is DecorKind.Bush or DecorKind.Fern;
             AddMultiMesh(root, model, transforms, shadows);
         }
         return root;
     }
+
+    /// <summary>Decoração que não serve de esconderijo (pode ser reduzida nas opções gráficas).</summary>
+    public static bool IsLowDecor(DecorKind k) => k is DecorKind.Grass or DecorKind.Clover or DecorKind.Pebble or DecorKind.Flowers or DecorKind.Mushroom;
 
     private static Transform3D Placement(WorldMap map, Vector2 p, float yaw, float scale, float sink)
     {
@@ -206,6 +215,8 @@ public static class MapBuilder
             DirectionalShadowMaxDistance = 70f,
         };
         sun.RotationDegrees = new Vector3(-52, -35, 0);
+        sun.AddToGroup(QuemMuge.Client.GraphicsPrefs.SunGroup);
+        QuemMuge.Client.GraphicsPrefs.Current.ConfigureSun(sun);
         root.AddChild(sun);
     }
 }

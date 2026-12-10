@@ -18,6 +18,11 @@ public partial class LocalPlayer : Node3D
     public SpeciesInfo Species { get; private set; }
     public PredictedMover Mover { get; private set; }
     public CameraRig Rig { get; private set; }
+    public int Variant { get; private set; }
+    /// <summary>O aspeto visível (o animal, ou o próprio nó para o Caçador).</summary>
+    public Node3D Visual => this;
+    private float _recoil;
+    private OmniLight3D _flash;
 
     private IPlayerSession _session;
     private AnimalVisual _animal;
@@ -35,6 +40,7 @@ public partial class LocalPlayer : Node3D
     {
         var lp = new LocalPlayer { Name = "JogadorLocal", _session = session, Rig = rig, Role = session.Role };
         lp.Species = session.Species;
+        lp.Variant = session.Variant;
         lp.Mover = new PredictedMover(session.Map, session.Params, session.Initial);
         if (lp.Role == Role.Animal)
         {
@@ -59,6 +65,8 @@ public partial class LocalPlayer : Node3D
             Rig.SetFirstPerson();
             _fpGun = BuildFirstPersonGun();
             Rig.Camera.AddChild(_fpGun);
+            _flash = new OmniLight3D { LightColor = new Color(1f, 0.8f, 0.45f), LightEnergy = 0f, OmniRange = 3f, Position = new Vector3(0, 0.03f, -0.8f) };
+            _fpGun.AddChild(_flash);
         }
         else Rig.SetThirdPerson(Species.Height);
         SyncVisual(0f);
@@ -104,7 +112,13 @@ public partial class LocalPlayer : Node3D
             // Pequeno balanço da arma ao andar.
             float t = Time.GetTicksMsec() / 1000f;
             float bob = s.Speed > 0.1f ? Mathf.Sin(t * s.Speed * 2.2f) * 0.012f : 0f;
-            _fpGun.Position = new Vector3(0.22f, -0.22f + bob, -0.45f);
+            // Recuo ao disparar: a arma salta para trás e para cima e volta ao sítio.
+            _recoil = Mathf.Max(0, _recoil - dt * 4.5f);
+            float k = _recoil * _recoil;
+            _fpGun.Position = new Vector3(0.22f, -0.22f + bob + k * 0.012f, -0.45f + k * 0.07f);
+            _fpGun.Rotation = new Vector3(k * 0.07f, 0, 0);
+            _flash.LightEnergy = _recoil > 0.8f ? 1.5f : 0f;
+            _muzzle.Visible = _recoil > 0.9f;
         }
     }
 
@@ -120,9 +134,22 @@ public partial class LocalPlayer : Node3D
         }
     }
 
-    private static Node3D BuildFirstPersonGun()
+    /// <summary>Efeito de disparo na arma em 1.ª pessoa (recuo e clarão).</summary>
+    public void Recoil() => _recoil = 1f;
+
+    private MeshInstance3D _muzzle;
+
+    private Node3D BuildFirstPersonGun()
     {
         var gun = new Node3D { Name = "ArmaPrimeiraPessoa" };
+        var flashMat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(1f, 0.85f, 0.45f, 0.9f),
+        };
+        _muzzle = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.022f, Height = 0.06f, Material = flashMat }, Position = new Vector3(0, 0.03f, -0.77f), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        gun.AddChild(_muzzle);
         var wood = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.27f, 0.12f) };
         var metal = new StandardMaterial3D { AlbedoColor = new Color(0.15f, 0.15f, 0.16f), Metallic = 0.6f, Roughness = 0.4f };
         gun.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.07f, 0.09f, 0.5f) }, MaterialOverride = wood, Position = new Vector3(0, 0, 0.05f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
