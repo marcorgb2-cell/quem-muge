@@ -119,7 +119,7 @@ public static class Movement
         if (s.Velocity.LengthSquared() < 1e-6f) s.Velocity = Vector2.Zero;
 
         Vector2 before = s.Position;
-        Vector2 next = map.ResolveCollisions(s.Position + s.Velocity * dt, p.Radius);
+        Vector2 next = map.ResolveCollisions(s.Position + s.Velocity * dt, p.Radius, p.Role == Role.Hunter, s.Position);
         // A velocidade real é a que sobrou depois das colisões (encostar a uma árvore trava).
         Vector2 actual = (next - before) / dt;
         if (actual.Length() < s.Velocity.Length()) s.Velocity = actual;

@@ -320,6 +320,9 @@ public sealed class MatchRules
             if (RayCylinder(origin, dir, ob.Position, ob.Radius, baseY, baseY + h + 1f, out float d) && d < best)
             { best = d; kind = HitKind.World; target = 0; }
         }
+        // Paredes, telhado e chaminé da cabana.
+        foreach (var b in Sim.Map.ShotBlockers)
+            if (WorldMap.RayBox(origin, dir, b, out float d) && d < best) { best = d; kind = HitKind.World; target = 0; }
         foreach (var p in Sim.Players.Values.Where(p => p.Role == Role.Animal))
         {
             var sp = SpeciesCatalog.Get(p.SpeciesId);

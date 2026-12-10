@@ -69,6 +69,9 @@ public partial class SandboxGame : Node3D
             _rig.Yaw = yp[0];
             _rig.Pitch = yp[1];
         }
+        if (_args.TryGetValue("vista", out var vista)) PlaceViewCamera(vista);
+        if (_args.ContainsKey("porta-aberta"))
+            foreach (var d in FindChildren("*", nameof(CabinDoor), true, false)) ((CabinDoor)d).ForceOpen = true;
         if (_args.TryGetValue("screenshot", out var shot)) _ = CaptureAndQuit(shot, int.Parse(_args.GetValueOrDefault("frames", "90")));
     }
 
@@ -176,13 +179,41 @@ public partial class SandboxGame : Node3D
             Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
+    /// <summary>
+    /// Capturas: câmara fixa "referência,dx,dy,dz,ax,ay,az" (posição e ponto para onde olha, relativos
+    /// à referência). Referências: cabana (centro, chão), lago (lago grande, água), riacho (meio),
+    /// o nome de um <see cref="FeatureKind"/> (o primeiro desse tipo) ou abs (coordenadas do mundo).
+    /// </summary>
+    private void PlaceViewCamera(string spec)
+    {
+        var parts = spec.Split(',');
+        var v = parts.Skip(1).Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+        Vector3 origin = parts[0] switch
+        {
+            "cabana" => new Vector3(Map.Cabin.Center.X, Map.Cabin.Floor, Map.Cabin.Center.Y),
+            "lago" => new Vector3(Map.Lakes[0].Center.X, Map.Lakes[0].WaterLevel, Map.Lakes[0].Center.Y),
+            "riacho" => Ground(Map.Stream.Points[Map.Stream.Points.Count / 2]),
+            "abs" => Vector3.Zero,
+            _ => Ground(Map.Features.First(f => f.Kind.ToString() == parts[0]).Position),
+        };
+        var cam = new Camera3D { Name = "CamaraVista", Fov = 70 };
+        AddChild(cam);
+        cam.GlobalPosition = origin + new Vector3(v[0], v[1], v[2]);
+        cam.LookAt(origin + new Vector3(v[3], v[4], v[5]));
+        cam.Current = true;
+        foreach (var n in FindChildren("*", "Label", true, false)) ((Label)n).Visible = false;
+        GD.Print($"Vista {parts[0]} em {cam.GlobalPosition}");
+    }
+
+    private Vector3 Ground(Vector2 p) => new(p.X, Map.HeightAt(p), p.Y);
+
     private async Task CaptureAndQuit(string path, int frames)
     {
         for (int i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var img = GetViewport().GetTexture().GetImage();
         img?.SavePng(path);
-        GD.Print($"Captura: {path} ({(img == null ? "falhou" : "ok")}); posição {Player.Mover.State.Position}");
+        GD.Print($"Captura: {path} ({(img == null ? "falhou" : "ok")}); posição {Player.Mover.State.Position}; {Engine.GetFramesPerSecond():0} FPS");
         GetTree().Quit();
     }
 }

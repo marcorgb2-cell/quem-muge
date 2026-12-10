@@ -33,7 +33,12 @@ public partial class HunterVisual : Node3D
     /// <summary>A espingarda (presa ao pulso direito).</summary>
     public Node3D Rifle => _rifle;
 
-    public static HunterVisual Create() => new HunterVisual { Name = "Cacador" }.Build();
+    public static HunterVisual Create()
+    {
+        var v = new HunterVisual { Name = "Cacador" }.Build();
+        v.AddToGroup(QuemMuge.Client.World.CabinDoor.HunterGroup); // a porta da cabana abre-se para ele
+        return v;
+    }
 
     /// <summary>Carrega o modelo (público para as ferramentas de captura em GDScript).</summary>
     public HunterVisual Build()

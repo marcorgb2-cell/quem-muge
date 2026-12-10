@@ -33,6 +33,7 @@ public sealed class GameSimulation
 
     private readonly Dictionary<int, SimPlayer> _players = new();
     private int _spawnIndex;
+    private int _hunterSpawnIndex;
 
     /// <summary>Tempo máximo de inputs aceite por segundo real (margem para jitter da rede).</summary>
     public const float InputTimeBudgetFactor = 1.25f;
@@ -62,7 +63,9 @@ public sealed class GameSimulation
         {
             species = SpeciesCatalog.Get(speciesId) ?? throw new ArgumentException($"Espécie desconhecida: {speciesId}");
         }
-        var spawn = Map.SpawnPoint(_spawnIndex++);
+        // Os Caçadores começam dentro da cabana, virados para a porta; os Animais espalhados pelo mapa.
+        bool hunter = role == Role.Hunter;
+        var spawn = hunter ? Map.Cabin.HunterSpawn(_hunterSpawnIndex++) : Map.SpawnPoint(_spawnIndex++);
         var p = new SimPlayer
         {
             Id = id,
@@ -73,7 +76,7 @@ public sealed class GameSimulation
         };
         p.State.Position = spawn;
         p.State.Height = Map.HeightAt(spawn);
-        p.State.Yaw = MathF.Atan2(spawn.X, spawn.Y); // virado para o centro do mapa
+        p.State.Yaw = hunter ? Cabin.HunterSpawnYaw : MathF.Atan2(spawn.X, spawn.Y); // Animais: virados para o centro do mapa
         _players[id] = p;
         return p;
     }

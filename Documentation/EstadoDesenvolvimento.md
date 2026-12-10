@@ -242,6 +242,40 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   Testes: 93. Limitação: anda em duas pernas a balançar à volta da pose do modelo (que está a meio de um
   passo); as animações são simples.
 
+## Atualização "missões e mapa" (plano aprovado em 2026-12-10)
+
+Etapas: 1 análise ✅ · 2 cabana e mapa ✅ (v0.10.0) · 3 mini-missões · 4 munições, cão e rasteira ·
+5 iluminação e hora do dia · 6 testes finais. Temporizador sem alterações (420 s, −30 s, +30 s, máx. 600 s).
+Decisões: tudo feito por código (sem descargas); só os Caçadores entram na cabana; os Caçadores começam
+cada ronda na cabana; missões 20 pontos; carregador 6 balas, recarga 5 s; cão 12 m / 60 s / espera 90 s /
+marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 min.
+
+- **v0.10.0 — cabana do Caçador e mapa mais rico** (etapa 2):
+  - **Cabana** (feita de raiz, `CabinBuilder`), sítio fixo a norte (0, −50) com o chão aplanado: paredes de
+    troncos encaixados, telhado de duas águas com alpendre, chaminé, janelas com portadas, lenha, cepo com
+    machado, barril e caminho de pedras. Interior: lareira (luz a tremeluzir), mesa, bancos, tapete,
+    cabide de espingardas, lanterna e caixa de munições com a **zona de recarga** marcada no chão (a
+    recarga em si é da etapa 4). A porta abre-se sozinha quando um Caçador se aproxima.
+  - **Colisões com paredes** (`Wall`, segmentos com espessura) na regra única de movimento, iguais no
+    servidor e na previsão; um passo grande nunca atravessa uma parede. A porta só deixa passar Caçadores.
+    Paredes, telhado e chaminé travam os tiros (`ShotBlocker`); a porta aberta deixa disparar para fora.
+  - **Caçadores nascem dentro da cabana**, virados para a porta; os Animais a 20 m ou mais e nunca na água.
+  - **Água**: 2 lagos (margem pouco funda onde se anda, centro fundo que não se atravessa) e um riacho
+    pouco fundo que se atravessa a pé, com água animada, espuma na margem, nenúfares e juncos.
+  - **Zonas**: pinhais, bosques de folhosas, bosques de árvores torcidas (copas vermelhas), zona rochosa,
+    zona húmida (a sul) e prados.
+  - **Elementos com função** (cada um com número fixo, para as missões): arbustos com bagas, troncos caídos
+    (sólidos), cepos, tocas, formações rochosas, miradouro (marco de pedras no ponto alto), pedras de sal,
+    charcos de lama, zonas de terra seca, rodas de cogumelos, locais de descanso com musgo e fetos, árvores
+    jovens, prados de erva alta e prados de flores.
+  - Protocolo 8 (o mapa mudou: a 0.10 não joga com a 0.9). Testes: 104 (11 novos: cabana, porta, paredes
+    com passos grandes, previsão = servidor, nascimentos em 25 mapas, tiros contra a cabana e pela porta,
+    lagos e riacho em 15 mapas, todos os elementos em 30 mapas). Rede: teste com 2 janelas (Caçador sai da
+    cabana; os dois veem o mesmo mapa). Desempenho (Alta): 178–220 FPS; Baixa: ~300 FPS neste PC.
+  - Limitações: as janelas da cabana são de vidro (não se dispara por elas); a câmara de 3.ª pessoa pode
+    atravessar as paredes da cabana; os NPCs não evitam a água funda nem a cabana de propósito (encostam-se
+    e mudam de destino).
+
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.

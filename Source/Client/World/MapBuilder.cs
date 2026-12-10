@@ -20,6 +20,7 @@ public static class MapBuilder
         [ObstacleKind.Pine] = new[] { "Pine_1", "Pine_2", "Pine_3", "Pine_4", "Pine_5" },
         [ObstacleKind.DeadTree] = new[] { "DeadTree_1", "DeadTree_2", "DeadTree_3", "DeadTree_4", "DeadTree_5" },
         [ObstacleKind.Rock] = new[] { "Rock_Medium_1", "Rock_Medium_2", "Rock_Medium_3" },
+        [ObstacleKind.Twisted] = new[] { "TwistedTree_1", "TwistedTree_2", "TwistedTree_3", "TwistedTree_4", "TwistedTree_5" },
     };
 
     private static readonly Dictionary<DecorKind, string[]> DecorModels = new()
@@ -32,6 +33,8 @@ public static class MapBuilder
         [DecorKind.Clover] = new[] { "Clover_1", "Clover_2" },
         [DecorKind.Pebble] = new[] { "Pebble_Round_1", "Pebble_Round_2", "Pebble_Round_3", "Pebble_Square_1", "Pebble_Square_2" },
         [DecorKind.Mushroom] = new[] { "Mushroom_Common", "Mushroom_Laetiporus" },
+        [DecorKind.Reed] = new[] { "Grass_Wispy_Tall" },
+        [DecorKind.Plant] = new[] { "Plant_1", "Plant_1_Big" },
     };
 
     /// <summary>Altura pretendida (m) de cada tipo de decoração, antes da variação aleatória.</summary>
@@ -45,11 +48,15 @@ public static class MapBuilder
         [DecorKind.Clover] = 0.15f,
         [DecorKind.Pebble] = 0.15f,
         [DecorKind.Mushroom] = 0.20f,
+        [DecorKind.Reed] = 1.25f,
+        [DecorKind.Plant] = 0.6f,
     };
 
     /// <summary>Todos os modelos de natureza usados (os testes verificam que existem).</summary>
     public static IEnumerable<string> AllModelPaths() =>
-        ObstacleModels.Values.Concat(DecorModels.Values).SelectMany(a => a).Select(n => NatureDir + n + ".gltf");
+        ObstacleModels.Values.Concat(DecorModels.Values).SelectMany(a => a)
+            .Concat(new[] { "Bush_Common_Flowers", "Mushroom_Laetiporus", "RockPath_Round_Small_1", "RockPath_Round_Small_2", "RockPath_Round_Small_3" })
+            .Distinct().Select(n => NatureDir + n + ".gltf");
 
     public static Node3D Build(WorldMap map, bool withEnvironment = true)
     {
@@ -79,6 +86,10 @@ public static class MapBuilder
             bool shadows = group.Key.Kind is DecorKind.Bush or DecorKind.Fern;
             AddMultiMesh(root, model, transforms, shadows);
         }
+        // Cabana do Caçador, água e elementos naturais (nós próprios, fora da contagem da decoração).
+        root.AddChild(CabinBuilder.Build(map));
+        root.AddChild(WaterBuilder.Build(map));
+        root.AddChild(NatureFeatures.Build(map));
         return root;
     }
 
@@ -189,6 +200,7 @@ public static class MapBuilder
                 float noise = 0.5f + 0.5f * MathF.Sin(v.X * 0.13f + MathF.Cos(v.Z * 0.09f) * 2f);
                 float r = MathF.Sqrt(v.X * v.X + v.Z * v.Z);
                 var c = grass.Lerp(dry, noise * 0.35f).Lerp(hill, Math.Clamp((r - WorldMap.PlayRadius + 4) / 14f, 0, 1));
+                c = TintGround(map, v.X, v.Z, c);
                 st.SetColor(c);
                 st.SetNormal(normal);
                 st.SetUV(new Vector2(v.X, v.Z)); // em metros: o shader repete a textura
@@ -205,6 +217,46 @@ public static class MapBuilder
         var mesh = st.Commit();
         mesh.SurfaceSetMaterial(0, GroundMaterial());
         return new MeshInstance3D { Name = "Terreno", Mesh = mesh };
+    }
+
+    /// <summary>
+    /// Cor do chão nas zonas especiais: areia e fundo dos lagos, leito do riacho, terreiro da cabana,
+    /// zona rochosa (mais seca), prados (mais verdes) e terra à volta das tocas.
+    /// </summary>
+    public static Color TintGround(WorldMap map, float x, float z, Color c)
+    {
+        var p = new Vector2(x, z);
+        foreach (var lake in map.Lakes)
+        {
+            float d = p.DistanceTo(lake.Center);
+            if (d < lake.Radius + 2.6f)
+                c = c.Lerp(d < lake.Radius - 0.6f ? new Color(0.29f, 0.27f, 0.19f) : new Color(0.47f, 0.43f, 0.30f),
+                    1f - WorldMap.Smooth((d - lake.Radius) / 2.6f));
+        }
+        if (map.Stream != null)
+        {
+            float d = map.Stream.DistanceTo(p);
+            if (d < WaterStream.HalfWidth + 1.6f)
+                c = c.Lerp(new Color(0.42f, 0.40f, 0.33f), 1f - WorldMap.Smooth((d - WaterStream.HalfWidth + 0.3f) / 1.6f));
+        }
+        float dc = p.DistanceTo(map.Cabin.Center);
+        if (dc < 9.5f) c = c.Lerp(new Color(0.45f, 0.37f, 0.25f), 0.85f * (1f - WorldMap.Smooth((dc - 5.5f) / 4f)));
+        foreach (var f in map.Features)
+        {
+            float d = p.DistanceTo(f.Position);
+            switch (f.Kind)
+            {
+                case FeatureKind.RockFormation or FeatureKind.Lookout when d < 7f:
+                    c = c.Lerp(new Color(0.50f, 0.52f, 0.38f), 0.6f * (1f - WorldMap.Smooth((d - 3f) / 4f))); break;
+                case FeatureKind.TallGrassMeadow when d < f.Radius + 1.5f:
+                    c = c.Lerp(new Color(0.30f, 0.54f, 0.19f), 0.5f * (1f - WorldMap.Smooth((d - f.Radius + 1f) / 2.5f))); break;
+                case FeatureKind.FlowerMeadow when d < f.Radius + 1.5f:
+                    c = c.Lerp(new Color(0.42f, 0.60f, 0.26f), 0.4f * (1f - WorldMap.Smooth((d - f.Radius + 1f) / 2.5f))); break;
+                case FeatureKind.Burrow when d < 2f:
+                    c = c.Lerp(new Color(0.42f, 0.31f, 0.2f), 1f - WorldMap.Smooth((d - 0.8f) / 1.2f)); break;
+            }
+        }
+        return c;
     }
 
     public const string GroundColorTex = "res://Assets/Ground/Grass001_Color.jpg";

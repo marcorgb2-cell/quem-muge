@@ -137,7 +137,7 @@ public static class Phase9FixesTests
         var map = new WorldMap(QuemMuge.Client.Game.SandboxGame.Seed);
         var bushes = map.Decor.Where(d => d.Kind == DecorKind.Bush && d.Position.Length() < WorldMap.PlayRadius - 3).ToList();
         Assert.True(bushes.Count > 30, $"arbustos na zona jogável ({bushes.Count})");
-        Assert.Equal(map.Obstacles.Count + map.Decor.Count(d => d.Kind == DecorKind.Bush), map.Solids.Count, "arbustos e obstáculos travam o movimento");
+        Assert.True(map.Solids.Count >= map.Obstacles.Count + map.Decor.Count(d => d.Kind == DecorKind.Bush), "arbustos e obstáculos travam o movimento");
         foreach (var b in bushes)
         {
             float r = WorldMap.BushRadiusPerScale * b.Scale;

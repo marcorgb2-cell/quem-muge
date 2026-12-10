@@ -152,7 +152,8 @@ public static class Phase2Tests
             Assert.True(ResourceLoader.Exists(path), $"modelo em falta: {path}");
         var m = new WorldMap(SandboxGameSeed);
         var root = MapBuilder.Build(m, withEnvironment: false);
-        var mms = root.FindChildren("*", "MultiMeshInstance3D", true, false).Cast<MultiMeshInstance3D>().ToList();
+        // Só a vegetação, as árvores e as rochas (a cabana, a água e os elementos novos são nós próprios).
+        var mms = root.GetChildren().OfType<MultiMeshInstance3D>().ToList();
         Assert.Equal(m.Obstacles.Count + m.Decor.Count, mms.Sum(x => x.Multimesh.InstanceCount), "todas as instâncias desenhadas");
         Assert.True(mms.All(x => x.Multimesh.Mesh.GetSurfaceCount() > 0), "malhas não vazias");
         root.Free();
