@@ -84,10 +84,15 @@ public sealed class GameSimulation
     /// Aplica um input recebido. Ignora inputs repetidos/antigos (sequência) e corrige
     /// valores impossíveis. Devolve false se o input foi rejeitado.
     /// </summary>
+    /// <summary>Diferença (n.º de inputs, ~10 s) a partir da qual uma sequência mais baixa conta como recomeço.</summary>
+    public const uint SeqResetGap = 600;
+
     public bool ApplyInput(int playerId, PlayerInput input)
     {
         if (!_players.TryGetValue(playerId, out var p)) return false;
-        if (input.Seq <= p.LastSeq && p.LastSeq != 0) return false;
+        // Repetido ou atrasado: ignora. Mas um número MUITO mais baixo quer dizer que o cliente recomeçou
+        // a contar (jogo reaberto, versão antiga): aceita, para o jogador nunca ficar preso no lugar.
+        if (input.Seq <= p.LastSeq && p.LastSeq != 0 && p.LastSeq - input.Seq < SeqResetGap) return false;
         input = input.Sanitized();
         // Anti "speed hack": um cliente não pode simular mais tempo do que passou de verdade.
         input.Dt = MathF.Min(input.Dt, p.TimeBudget);

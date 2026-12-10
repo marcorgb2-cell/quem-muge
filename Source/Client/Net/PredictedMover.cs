@@ -16,7 +16,12 @@ public sealed class PredictedMover
     public WorldMap Map { get; }
 
     private readonly List<PlayerInput> _pending = new();
-    private uint _nextSeq = 1;
+    /// <summary>
+    /// Números de sequência únicos em todo o jogo (não recomeçam a cada ronda): no início de uma
+    /// ronda ainda chegam ao servidor inputs da ronda anterior; se a nova ronda recomeçasse no 1,
+    /// o servidor ignorava os inputs novos até a contagem os ultrapassar e o animal ficava parado.
+    /// </summary>
+    private static uint s_nextSeq = 1;
 
     /// <summary>Inputs enviados que o servidor ainda não confirmou.</summary>
     public int PendingCount => _pending.Count;
@@ -34,7 +39,7 @@ public sealed class PredictedMover
     /// <summary>Cria o input deste passo, aplica-o localmente e devolve-o para enviar ao servidor.</summary>
     public PlayerInput Predict(PlayerInput input)
     {
-        input.Seq = _nextSeq++;
+        input.Seq = s_nextSeq++;
         input = input.Sanitized();
         State = Movement.Step(State, input, Params, Map);
         _pending.Add(input);

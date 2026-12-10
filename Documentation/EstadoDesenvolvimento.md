@@ -226,6 +226,13 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   - **Lobby**: deixou de haver o botão "Ouvir" o som dos outros jogadores (cada um só ouve o seu).
   - Protocolo 6: a 0.8.1 não joga com a 0.8.0. Testes: 89 (4 novos).
 
+- **v0.8.2 — animais presos no início da ronda** (erro encontrado no teste): cada ronda cria uma simulação
+  nova no servidor e o cliente recomeçava a numerar os inputs no 1; inputs da ronda anterior que ainda
+  chegavam (números altos) faziam o servidor ignorar os novos até a contagem os ultrapassar — o animal
+  ficava parado, às vezes minutos. Correção: a numeração nunca recomeça enquanto o jogo está aberto e o
+  servidor aceita um recomeço (número muito mais baixo). Compatível com a 0.8.1. Testes: 92 (3 novos,
+  incl. 400 inícios simulados sem ninguém preso nos arbustos).
+
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.
