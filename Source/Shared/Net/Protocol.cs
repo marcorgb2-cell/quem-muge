@@ -22,8 +22,24 @@ public static class NetConfig
     public const int MaxNameLength = 20;
     /// <summary>Estados enviados por segundo durante a partida.</summary>
     public const int SnapshotRate = 20;
+    /// <summary>Canal ENet da voz (sem ordem); o canal 0 leva o resto.</summary>
+    public const int VoiceChannel = 1;
     /// <summary>Segundos que o lugar de um jogador desligado fica guardado.</summary>
     public const float ReconnectGraceMatch = 60f;
+    /// <summary>ENet: quanto tempo sem resposta até dar a ligação como perdida (para reconectar depressa).</summary>
+    public const int PeerTimeoutLimit = 32, PeerTimeoutMinMs = 3000, PeerTimeoutMaxMs = 10000;
+
+    /// <summary>
+    /// Afina uma ligação ENet: deteta cortes em poucos segundos e desliga o "travão" do ENet que
+    /// deita fora pacotes não fiáveis (voz, estados) quando a ligação oscila. O jogo gasta pouco
+    /// (~20 KB/s por jogador), por isso esse travão só piorava a voz em ligações instáveis.
+    /// </summary>
+    public static void TunePeer(Godot.ENetPacketPeer peer)
+    {
+        if (peer == null) return;
+        peer.SetTimeout(PeerTimeoutLimit, PeerTimeoutMinMs, PeerTimeoutMaxMs);
+        peer.ThrottleConfigure(1000, 32, 0);
+    }
     public const float ReconnectGraceLobby = 20f;
     public const int MaxPacketBytes = 64 * 1024;
 }

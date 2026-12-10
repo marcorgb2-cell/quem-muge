@@ -43,7 +43,8 @@ public sealed class Room
     public Dictionary<int, float> TotalScores { get; } = new();
     /// <summary>Durante o intervalo entre rondas: hora (relógio do servidor) em que acaba.</summary>
     public double? IntermissionUntil { get; private set; }
-    public const float IntermissionSec = 10f;
+    /// <summary>Duração dos resultados entre rondas (os testes encurtam-na).</summary>
+    public static float IntermissionSec { get; set; } = 10f;
     /// <summary>Mensagens das regras (tiros, resultados, lista de NPCs) a enviar.</summary>
     public List<Outgoing> Outbox { get; } = new();
     /// <summary>Exige que todos os Animais tenham gravado o som antes de começar (desligado só em testes de regras).</summary>
@@ -114,8 +115,9 @@ public sealed class Room
         var m = Get(id);
         if (m == null) return;
         _members.Remove(m);
+        bool wasAnimal = Simulation != null && Simulation.Players.TryGetValue(id, out var sp) && sp.Role == Role.Animal;
         Simulation?.RemovePlayer(id);
-        Match?.OnPlayerRemoved(id);
+        Match?.OnPlayerRemoved(id, wasAnimal);
         Audio.OnLeft(id); // a gravação é apagada
         if (HostId == id) PickNewHost();
         Touch();
@@ -138,6 +140,9 @@ public sealed class Room
         m.DisconnectedAt = null;
         m.Info.Connected = true;
         SendNpcCatalog(id);
+        // Quem volta durante os resultados (ou depois do fim) também os vê.
+        if (LastResult != null && (IntermissionUntil != null || Phase == RoomPhase.Lobby))
+            Outbox.Add(new Outgoing(id, LastResult, true));
         if (Get(HostId) == null || Get(HostId).DisconnectedAt != null) HostId = id;
         Touch();
     }
@@ -296,6 +301,7 @@ public sealed class Room
         }
         Round = 0;
         TotalScores.Clear();
+        LastResult = null;
         _roundRng = new Random(seed);
         return BeginRound(seed, strict: true);
     }
@@ -406,7 +412,8 @@ public sealed class Room
             // Ronda terminou: soma os pontos e mostra os resultados.
             foreach (var (id, pts) in Match.Scores) TotalScores[id] = TotalScores.GetValueOrDefault(id) + pts;
             bool final = Round >= Settings.Rounds;
-            Outbox.Add(new Outgoing(0, ResultPacket(final), true));
+            LastResult = ResultPacket(final);
+            Outbox.Add(new Outgoing(0, LastResult, true));
             IntermissionUntil = now + IntermissionSec;
             Touch();
             return;
@@ -420,6 +427,9 @@ public sealed class Room
             FinishMatch();
         }
     }
+
+    /// <summary>Últimos resultados enviados (para quem volta a ligar-se).</summary>
+    public PacketWriter LastResult { get; private set; }
 
     private PacketWriter ResultPacket(bool final)
     {

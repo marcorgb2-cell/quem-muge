@@ -35,8 +35,8 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 | 3. Multiplayer | ✅ Concluída (2026-12-09, 38 testes) |
 | 4. Áudio | ✅ Concluída (2026-12-09, 50 testes) |
 | 5. Mecânicas | ✅ Concluída (2026-12-09, 60 testes) |
-| 6. Interface | ✅ Concluída (2026-12-10, 67 testes) — à espera de aprovação para a fase 7 |
-| 7. Testes | ⏳ Por fazer |
+| 6. Interface | ✅ Concluída (2026-12-10, 67 testes) |
+| 7. Testes | ✅ Testes automáticos concluídos (2026-12-10, 76 testes) — falta o teste real com amigos e microfone |
 
 ## Funcionalidades
 
@@ -166,6 +166,41 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   - Teste com 3 janelas: partida de 3 rondas, lobby, definições e resultados.
     Capturas em `Documentation/Capturas/fase6_*.png`.
 
+- **Fase 7 — Testes** (9 testes novos; rede real com ligação má imitada):
+  - `Shared/Net/LagProxy.cs`: intermediário UDP que imita a internet (atraso, variação, perda, "cabo cortado").
+    Também no jogo: `--qm-rede-lenta=ms,perda%,variação`.
+  - **Vários jogadores:** 10 jogadores (o máximo da sala) com 150 ms ±30 e 5 % de perda: ~22 KB/s por jogador,
+    ~20 estados/s, previsão sem correções, todos os tiros e resultados entregues, voz ~90 % (o esperado com 5 % de perda
+    em cada sentido; o amortecedor disfarça o resto). Passo do servidor ~0,25 ms (10 jogadores + 72 NPCs).
+  - **Microfone:** os dois modos (Sempre ligado com som/silêncio; Pressionar para falar com e sem tecla).
+    Diagnóstico `--qm-testar-microfone`. Neste PC: há microfone USB e o Windows deixa usá-lo (ruído de fundo
+    real), mas falta confirmar com voz.
+  - **Vitórias:** o tempo acaba, o Caçador sai, os Animais saem, todos apanhados (fase 5), Animais desligados
+    continuam até passar o tempo de reconexão. Testado em rede com os resultados a chegar a todos.
+  - **Reconexões:** Animal e Caçador voltam com o mesmo papel, espécie, estado e controlo (o Caçador volta a
+    disparar); "cabo cortado" numa ligação má: os dois lados detetam e o jogador volta sozinho; quem volta durante
+    os resultados também os recebe.
+  - **Permissões do anfitrião:** todas as ações recusadas a quem não é anfitrião; passar a liderança; equipas
+    manuais; configurações e equipas bloqueadas a meio; expulso a meio sai do jogo e não volta.
+  - **Corrigido:**
+    - Com a ligação instável, o ENet deitava fora voz e estados (o seu "travão" de pacotes não fiáveis): desligado.
+    - Voz e inputs partilhavam o mesmo canal "só o mais recente": um bloco de voz atrasado fazia perder inputs e
+      vice-versa. A voz tem agora um canal próprio sem ordem (o amortecedor já a reordena).
+    - Um corte de rede só era detetado após ~30 s: agora 3–10 s (o Animal passa a ser controlado pelo servidor e o
+      jogador volta mais depressa).
+    - Quem voltava a ligar durante os resultados não os via.
+    - Se os Animais saíssem todos, o motivo dizia "foram apanhados".
+  - **Desempenho** (`--qm-medir-fps`, `--qm-qualidade`), RTX 5060 Ti, 1600×900, 2 jogos abertos ao mesmo tempo:
+    Alta 92–128 FPS, Média 165–176, Baixa 258–266. Na primeira vez, placas integradas começam em Baixa.
+  - **Exportação** (`Scripts\exportar.cmd` → `Build\QuemMuge.zip`, ~75 MB): verifica erros e arranque do jogo exportado.
+    Testada descomprimida noutra pasta: partida de 3 rondas entre duas cópias, uma numa ligação má.
+
+### Limitações conhecidas (fase 7)
+- Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
+- Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.
+- O jogo exportado não é assinado: o Windows mostra um aviso na primeira vez.
+- O desempenho só foi medido neste PC (placa dedicada forte).
+
 ### Limitações conhecidas (fase 6)
 - Baixar "Relva baixa e pedras" só reduz relva curta, trevos, pedras, flores e cogumelos; a relva alta,
   arbustos e fetos (esconderijos) ficam sempre, para ninguém ganhar vantagem. Muda a partir da ronda seguinte.
@@ -194,11 +229,12 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 - A câmara de 3.ª pessoa não desvia de árvores (só do chão); pode atravessar folhagem.
 
 ### Por implementar
-- Fase 7 (testes finais: vários jogadores em PCs diferentes, os dois modos de microfone com microfone real,
-  todas as condições de vitória, reconexões, permissões do anfitrião, correção de erros de sincronização).
+- Teste real: partida com amigos em PCs diferentes (Radmin VPN/Hamachi/rede local) e voz ao microfone.
+  Corrigir o que aparecer nesse teste.
 
 ## Como testar
 
 - `Scripts\test.cmd` compila e corre os testes automáticos sem janela (`Scripts\test.cmd Filtro` corre só alguns).
+- `Scripts\exportar.cmd` gera `Build\QuemMuge.zip` para enviar aos amigos.
 - `Scripts\jogar.cmd` abre o modo de teste (`Scripts\jogar.cmd secundario` abre no 2.º monitor).
   Clicar na janela captura o rato; Esc liberta; Tab escolhe o papel.

@@ -52,7 +52,7 @@ public partial class GameServer : Node
             if (peer.CreateServer(p, NetConfig.MaxClientsPerServer) != Error.Ok) continue;
             _peer = peer;
             Port = p;
-            _peer.PeerConnected += id => { };
+            _peer.PeerConnected += id => NetConfig.TunePeer(_peer?.GetPeer((int)id));
             _peer.PeerDisconnected += OnPeerDisconnected;
             if (discovery)
             {
@@ -79,9 +79,25 @@ public partial class GameServer : Node
 
     public override void _ExitTree() => Stop();
 
+    /// <summary>Custo médio de um passo do servidor (ms), para medir o desempenho.</summary>
+    public double AvgTickMs { get; private set; }
+    public double MaxTickMs { get; private set; }
+    private readonly System.Diagnostics.Stopwatch _tickWatch = new();
+
+    public void ResetTickStats() { AvgTickMs = 0; MaxTickMs = 0; }
+
     public override void _PhysicsProcess(double delta)
     {
         if (_peer == null) return;
+        _tickWatch.Restart();
+        Tick(delta);
+        double ms = _tickWatch.Elapsed.TotalMilliseconds;
+        AvgTickMs = AvgTickMs == 0 ? ms : AvgTickMs * 0.98 + ms * 0.02;
+        MaxTickMs = Math.Max(MaxTickMs, ms);
+    }
+
+    private void Tick(double delta)
+    {
         float dt = (float)delta;
         Now += dt;
         _peer.Poll();
@@ -273,11 +289,12 @@ public partial class GameServer : Node
 
     // ---------- Envio ----------
 
-    private void Send(int peerId, PacketWriter w, bool reliable)
+    private void Send(int peerId, PacketWriter w, bool reliable, bool voice = false)
     {
         if (_peer == null || peerId == 0) return;
-        _peer.TransferChannel = 0;
-        _peer.TransferMode = reliable ? MultiplayerPeer.TransferModeEnum.Reliable : MultiplayerPeer.TransferModeEnum.UnreliableOrdered;
+        _peer.TransferChannel = voice ? NetConfig.VoiceChannel : 0;
+        _peer.TransferMode = reliable ? MultiplayerPeer.TransferModeEnum.Reliable
+            : voice ? MultiplayerPeer.TransferModeEnum.Unreliable : MultiplayerPeer.TransferModeEnum.UnreliableOrdered;
         _peer.SetTargetPeer(peerId);
         _peer.PutPacket(w.ToArray());
     }
@@ -300,9 +317,9 @@ public partial class GameServer : Node
         {
             if (o.To != 0)
             {
-                if (_byPlayer.TryGetValue(o.To, out var target)) Send(target.PeerId, o.Packet, o.Reliable);
+                if (_byPlayer.TryGetValue(o.To, out var target)) Send(target.PeerId, o.Packet, o.Reliable, voice: !o.Reliable);
             }
-            else foreach (var s in ConnectedMembers(room)) Send(s.PeerId, o.Packet, o.Reliable);
+            else foreach (var s in ConnectedMembers(room)) Send(s.PeerId, o.Packet, o.Reliable, voice: !o.Reliable);
         }
         box.Clear();
     }

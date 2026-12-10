@@ -36,6 +36,14 @@ public sealed class GraphicsPrefs
 
     public static readonly int[] FpsOptions = { 0, 30, 60, 90, 120, 144, 240 };
 
+    /// <summary>Qualidade inicial conforme a placa gráfica (integradas são bem mais fracas).</summary>
+    public static GraphicsQuality SuggestedQuality(RenderingDevice.DeviceType type) => type switch
+    {
+        RenderingDevice.DeviceType.IntegratedGpu or RenderingDevice.DeviceType.Cpu => GraphicsQuality.Baixa,
+        RenderingDevice.DeviceType.VirtualGpu => GraphicsQuality.Media,
+        _ => GraphicsQuality.Alta,
+    };
+
     public void Sanitize()
     {
         if (!Enum.IsDefined(Quality)) Quality = GraphicsQuality.Alta;

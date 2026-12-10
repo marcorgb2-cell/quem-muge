@@ -22,7 +22,7 @@ public sealed class Profile
     public static Profile Load()
     {
         string path = OverridePath ?? Path;
-        if (!FileAccess.FileExists(path)) return new Profile { Name = "Jogador" };
+        if (!FileAccess.FileExists(path)) return FirstRun();
         try
         {
             var p = JsonSerializer.Deserialize<Profile>(FileAccess.GetFileAsString(path)) ?? new Profile();
@@ -32,7 +32,15 @@ public sealed class Profile
             p.Graphics.Sanitize();
             return p;
         }
-        catch (JsonException) { return new Profile { Name = "Jogador" }; }
+        catch (JsonException) { return FirstRun(); }
+    }
+
+    /// <summary>Primeira vez neste PC: com placa gráfica integrada começa na qualidade Baixa.</summary>
+    private static Profile FirstRun()
+    {
+        var p = new Profile { Name = "Jogador" };
+        p.Graphics.Quality = GraphicsPrefs.SuggestedQuality(RenderingServer.GetVideoAdapterType());
+        return p;
     }
 
     public void Save()

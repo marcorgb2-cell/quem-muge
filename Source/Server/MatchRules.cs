@@ -168,7 +168,9 @@ public sealed class MatchRules
     {
         if (Winner != Winner.None) return;
         if (!Sim.Players.Values.Any(p => p.Role == Role.Animal))
-            End(Winner.Hunters, "Todos os Animais foram apanhados!");
+            End(Winner.Hunters, AnimalsLeft == 0 ? "Todos os Animais foram apanhados!"
+                : CaughtLog.Count == 0 ? "Os Animais saíram da partida."
+                : "Os Animais foram apanhados ou saíram da partida.");
         else if (!Sim.Players.Values.Any(p => p.Role == Role.Hunter))
             End(Winner.Animals, "O Caçador saiu da partida.");
         else if (TimeLeft <= 0)
@@ -186,7 +188,18 @@ public sealed class MatchRules
     public void ForceEnd(Winner w, string reason) { if (Winner == Winner.None) End(w, reason); }
 
     /// <summary>Um jogador saiu de vez: deixa de contar.</summary>
-    public void OnPlayerRemoved(int id) { _awayBrains.Remove(id); CheckEnd(); }
+    public void OnPlayerRemoved(int id, bool wasAnimal)
+    {
+        _awayBrains.Remove(id);
+        if (wasAnimal && Winner == Winner.None) AnimalsLeft++;
+        CheckEnd();
+    }
+
+    /// <summary>Animais que saíram da ronda sem serem apanhados.</summary>
+    public int AnimalsLeft { get; private set; }
+
+    /// <summary>Testes e automação: muda o tempo que falta (o fim continua a ser decidido pelas regras).</summary>
+    public void SetTimeLeft(float seconds) { if (Winner == Winner.None) TimeLeft = seconds; }
 
     // ---------- Histórico para compensar o atraso ----------
 

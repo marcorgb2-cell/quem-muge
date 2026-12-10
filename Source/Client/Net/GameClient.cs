@@ -141,11 +141,26 @@ public partial class GameClient : Node
         Status = ClientStatus.Connecting;
     }
 
+    /// <summary>
+    /// Automação/testes (<c>--qm-rede-lenta</c>): liga-se através de um <see cref="LagProxy"/> que
+    /// acrescenta atraso, variação e perda, para ver o jogo como numa ligação má.
+    /// </summary>
+    public static (int latencyMs, float loss, int jitterMs)? SimulatedNetwork { get; set; }
+    public LagProxy Proxy { get; private set; }
+
     private void OpenPeer()
     {
         _peer?.Close();
         _peer = new ENetMultiplayerPeer();
-        var err = _peer.CreateClient(Address, Port);
+        string host = Address;
+        int port = Port;
+        if (SimulatedNetwork is var (lat, loss, jit))
+        {
+            Proxy ??= new LagProxy(Address, Port, PlayerName.GetHashCode()) { LatencyMs = lat, Loss = loss, JitterMs = jit };
+            host = "127.0.0.1";
+            port = Proxy.Port;
+        }
+        var err = _peer.CreateClient(host, port);
         _connectStarted = Now;
         if (err != Error.Ok)
         {
@@ -161,6 +176,8 @@ public partial class GameClient : Node
             _peer.Close();
             _peer = null;
         }
+        Proxy?.Dispose();
+        Proxy = null;
         Status = ClientStatus.Offline;
         Room = null;
         SnapshotActors.Clear();
@@ -193,6 +210,7 @@ public partial class GameClient : Node
         if (st == MultiplayerPeer.ConnectionStatus.Connected && !_helloSent)
         {
             _helloSent = true;
+            NetConfig.TunePeer(_peer.GetPeer(1));
             Send(new PacketWriter(Msg.Hello).Int(NetConfig.ProtocolVersion).Str(PlayerName).Str(Token), true);
         }
         else if (st == MultiplayerPeer.ConnectionStatus.Connecting && Now - _connectStarted > ConnectTimeout)
@@ -418,11 +436,14 @@ public partial class GameClient : Node
 
     // ---------- Pedidos ----------
 
-    private void Send(PacketWriter w, bool reliable)
+    private void Send(PacketWriter w, bool reliable, bool voice = false)
     {
         if (_peer == null || _peer.GetConnectionStatus() != MultiplayerPeer.ConnectionStatus.Connected) return;
-        _peer.TransferChannel = 0;
-        _peer.TransferMode = reliable ? MultiplayerPeer.TransferModeEnum.Reliable : MultiplayerPeer.TransferModeEnum.UnreliableOrdered;
+        // A voz vai num canal próprio e sem ordem: o amortecedor reordena-a, e assim um bloco
+        // atrasado não faz o ENet deitar fora inputs (que são "os mais recentes ganham").
+        _peer.TransferChannel = voice ? NetConfig.VoiceChannel : 0;
+        _peer.TransferMode = reliable ? MultiplayerPeer.TransferModeEnum.Reliable
+            : voice ? MultiplayerPeer.TransferModeEnum.Unreliable : MultiplayerPeer.TransferModeEnum.UnreliableOrdered;
         _peer.SetTargetPeer(1);
         _peer.PutPacket(w.ToArray());
     }
@@ -453,7 +474,7 @@ public partial class GameClient : Node
     public void ResetInputs() => _recentInputs.Clear();
 
     /// <summary>Envia um bloco de voz (20 ms, Opus). Sem garantia de entrega: perdas são disfarçadas no recetor.</summary>
-    public void SendVoice(ushort seq, byte[] packet) => Send(new PacketWriter(Msg.Voice).UShort(seq).Bytes(packet), reliable: false);
+    public void SendVoice(ushort seq, byte[] packet) => Send(new PacketWriter(Msg.Voice).UShort(seq).Bytes(packet), reliable: false, voice: true);
 
     public void UploadRecording(IReadOnlyList<byte[]> frames) => Send(new PacketWriter(Msg.UploadRecording).Frames(frames), true);
 

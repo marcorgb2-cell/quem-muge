@@ -3,6 +3,19 @@
 O jogo não precisa de nenhum serviço pago. Quem aloja a sala é o "servidor": o PC dele tem de
 ficar ligado durante a partida.
 
+## 0. Instalar o jogo
+
+1. Recebem o ficheiro **QuemMuge.zip** (gerado com `Scripts\exportar.cmd`, fica em `Build\QuemMuge.zip`).
+2. Descomprimem-no numa pasta qualquer (ex.: `C:\Jogos\QuemMuge`) e abrem **QuemMuge.exe**.
+   Não é preciso instalar mais nada (o .NET vai dentro da pasta `data_QuemMuge_windows_x86_64`, que tem
+   de ficar ao lado do .exe).
+3. O Windows pode mostrar "O Windows protegeu o PC" (o jogo não é assinado): **Mais informações → Executar mesmo assim**.
+4. **Todos têm de ter a mesma versão** (aparece no canto do menu). Com versões diferentes o servidor recusa a entrada.
+5. Testem o microfone em **Definições → Som e microfone**: ao falar a barra tem de subir. Se não mexer,
+   escolham o microfone certo na lista e confirmem em *Definições do Windows → Privacidade → Microfone* que
+   as aplicações podem usar o microfone.
+6. Na primeira vez, PCs com placa gráfica integrada começam na qualidade **Baixa**; podem mudar em *Definições → Gráficos*.
+
 ## 1. Pôr os PCs na mesma rede
 
 Escolham **uma** destas opções (todos usam a mesma):
@@ -36,6 +49,6 @@ Escolham **uma** destas opções (todos usam a mesma):
 
 ## Se a ligação falhar a meio
 
-O jogo tenta voltar a ligar sozinho durante cerca de 1 minuto e o servidor guarda o lugar
+Um corte de rede é detetado em 3 a 10 segundos. O jogo tenta voltar a ligar sozinho durante cerca de 1 minuto e o servidor guarda o lugar
 (equipa, espécie, posição). Se o anfitrião da sala sair, a liderança passa para quem está há mais tempo.
 Se o PC que aloja o servidor fechar o jogo, a sala termina para todos.

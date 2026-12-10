@@ -23,7 +23,7 @@ namespace QuemMuge.Client;
 /// --qm-entrar-lista, --qm-especie=&lt;id&gt;, --qm-iniciar=&lt;n.º jogadores&gt;,
 /// --qm-mover=x,y [--qm-correr], --qm-captura-em=lobby|jogo, --qm-frames=N,
 /// --qm-screenshot=&lt;png&gt;, --qm-sair-apos=&lt;segundos&gt;,
-/// --qm-mic=som|silencio|alternado (microfone simulado), --qm-gravar (grava 2 s ao entrar no lobby),
+/// --qm-rede-lenta=ms,perda%,variação (ligação má simulada), --qm-mic=som|silencio|alternado (microfone simulado), --qm-gravar (grava 2 s ao entrar no lobby),
 /// --qm-ptt (Pressionar para falar), --qm-desafio-em=&lt;s&gt; (anfitrião: força um desafio de som),
 /// --qm-calar-no-jogo (microfone simulado fica em silêncio na partida), --qm-captura-apos=&lt;s&gt;, --qm-mudo,
 /// --qm-abrir-som (abre as definições de som no lobby), --qm-cacar[=npc] (Caçador automático),
@@ -63,6 +63,13 @@ public partial class App : Node
         AddChild(icons);
         SpeciesIcons.Init(icons);
         if (_args.ContainsKey("monitor") || _args.ContainsKey("screenshot")) Profile.Graphics.Fullscreen = false; // testes: sempre em janela
+        // --qm-qualidade=baixa|media|alta: medir o desempenho (sem limite de imagens nem sincronização).
+        if (_args.TryGetValue("qualidade", out var q))
+        {
+            Profile.Graphics.Quality = q switch { "baixa" => GraphicsQuality.Baixa, "media" => GraphicsQuality.Media, _ => GraphicsQuality.Alta };
+            Profile.Graphics.VSync = false;
+            Profile.Graphics.MaxFps = 0;
+        }
         Profile.Graphics.Apply(GetTree().Root);
         BuildFpsCounter();
         Client = new GameClient { Name = "Cliente" };
@@ -73,6 +80,16 @@ public partial class App : Node
         Client.RoomLeft += why => ShowMenu(string.IsNullOrEmpty(why) ? "" : why);
         Client.ErrorReceived += msg => { if (_menu != null) _menu.Status.Text = msg; };
         if (_args.TryGetValue("mic", out var mic)) VoiceChat.ForcedSimulation = mic == "" ? "som" : mic;
+        // --qm-rede-lenta=atraso_ms[,perda_%[,variação_ms]]: imita uma ligação má (só neste jogo).
+        if (_args.TryGetValue("rede-lenta", out var lag))
+        {
+            var p = lag.Split(',');
+            int ms = p.Length > 0 && int.TryParse(p[0], out var a) ? a : 150;
+            float loss = p.Length > 1 && float.TryParse(p[1], System.Globalization.CultureInfo.InvariantCulture, out var b) ? b / 100f : 0.03f;
+            int jit = p.Length > 2 && int.TryParse(p[2], out var c) ? c : ms / 5;
+            QuemMuge.Client.Net.GameClient.SimulatedNetwork = (ms, loss, jit);
+            GD.Print($"[rede] ligação simulada: {ms} ms, {loss * 100:0.#}% perda, ±{jit} ms");
+        }
         if (_args.ContainsKey("ptt")) Profile.Audio.Mode = MicMode.PushToTalk;
         Voice = new VoiceChat { Name = "Voz", Client = Client };
         AddChild(Voice);
@@ -90,6 +107,7 @@ public partial class App : Node
         ShowMenu("");
         RunAutomation();
         AutomationOnState("menu");
+        if (_args.ContainsKey("testar-microfone")) _ = ProbeMicrophone();
     }
 
     public override void _ExitTree()
@@ -402,6 +420,62 @@ public partial class App : Node
         }
     }
 
+    /// <summary>
+    /// Diagnóstico do microfone real (<c>--qm-testar-microfone</c>): lista os microfones, ouve 4 s e
+    /// diz se chega som (tudo a zero costuma ser a privacidade do Windows a bloquear o acesso).
+    /// </summary>
+    private async Task ProbeMicrophone()
+    {
+        GD.Print("[microfone] dispositivos: " + string.Join(" | ", AudioServer.GetInputDeviceList()));
+        GD.Print("[microfone] em uso: " + AudioServer.InputDevice + "; entrada ativa nas definições do projeto: " +
+                 ProjectSettings.GetSetting("audio/driver/enable_input"));
+        Voice.ReleaseMic();
+        Voice.EnsureMic();
+        GD.Print("[microfone] " + (Voice.MicError ?? "ligado: " + Voice.Mic.Description));
+        float max = 0, sum = 0;
+        int n = 0;
+        ulong until = Time.GetTicksMsec() + 4000;
+        while (Time.GetTicksMsec() < until)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            max = Math.Max(max, Voice.LastRms);
+            sum += Voice.LastRms;
+            n++;
+        }
+        string verdict = max <= 0 ? "SEM SINAL (zeros): microfone bloqueado ou desligado"
+            : max < Voice.Prefs.NoiseGate ? "só ruído de fundo (funciona, mas ninguém falou)"
+            : "SOM DETETADO";
+        GD.Print($"[microfone] nível máximo {max:0.0000}, médio {(n > 0 ? sum / n : 0):0.0000} (corte de ruído {Voice.Prefs.NoiseGate:0.000}) → {verdict}");
+        GetTree().Quit();
+    }
+
+    /// <summary>Mede as imagens por segundo durante a partida (média, 1 % mais lentas, pior imagem).</summary>
+    private async Task MeasureFps(float seconds)
+    {
+        await ToSignal(GetTree().CreateTimer(3.0), SceneTreeTimer.SignalName.Timeout); // aquecimento
+        var frames = new List<double>();
+        ulong start = Time.GetTicksUsec(), last = start;
+        long draws = 0;
+        while ((Time.GetTicksUsec() - start) / 1e6 < seconds)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            ulong now = Time.GetTicksUsec();
+            frames.Add((now - last) / 1000.0);
+            last = now;
+            draws += (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
+        }
+        if (frames.Count < 2) return;
+        var sorted = frames.OrderByDescending(f => f).ToList();
+        double avgMs = frames.Average();
+        double low1 = sorted.Take(Math.Max(1, frames.Count / 100)).Average();
+        var size = GetViewport().GetVisibleRect().Size;
+        GD.Print($"[desempenho] {Profile.Graphics.Quality}, {size.X}x{size.Y}, escala 3D {Profile.Graphics.RenderScale:0.##}: " +
+                 $"{1000 / avgMs:0} FPS de média, 1% mais lentas {1000 / low1:0} FPS, pior imagem {sorted[0]:0.0} ms, " +
+                 $"{draws / frames.Count} chamadas de desenho, memória {OS.GetStaticMemoryUsage() / 1048576} MB, " +
+                 $"vídeo {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / 1048576} MB, " +
+                 $"placa: {RenderingServer.GetVideoAdapterName()}");
+    }
+
     private async Task ForceChallengeAfter(float seconds)
     {
         await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
@@ -457,6 +531,7 @@ public partial class App : Node
         if (state == "jogo" && _args.ContainsKey("calar-no-jogo") && Voice.Mic is SimulatedMicSource sim)
             sim.Mode = SimulatedMicSource.Pattern.Silence;
         if (state == "jogo" && _args.TryGetValue("cacar", out var huntMode)) _ = HuntLoop(huntMode);
+        if (state == "jogo" && _args.TryGetValue("medir-fps", out var fpsSec)) _ = MeasureFps(float.Parse(fpsSec == "" ? "10" : fpsSec, CultureInfo.InvariantCulture));
         if (state == "jogo" && HostedServer != null && _args.TryGetValue("desafio-em", out var dsec))
             _ = ForceChallengeAfter(float.Parse(dsec, CultureInfo.InvariantCulture));
         if (state == "jogo" && _args.TryGetValue("mover", out var mv))
