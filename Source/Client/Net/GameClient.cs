@@ -32,6 +32,21 @@ public readonly record struct ShotInfo(int ShooterId, Vector3 From, Vector3 To, 
 public readonly record struct PoopInfo(int Id, int OwnerId, Vector3 Position, float Size);
 /// <summary>Um Animal começou uma ação (mini-missão): quem, que missão, duração, para onde olha e o alvo.</summary>
 public readonly record struct ActionInfo(int PlayerId, int MissionId, float Duration, float Yaw, Vector3 Target);
+/// <summary>Cão de guarda: id, dono, posição, yaw e segundos que faltam.</summary>
+public readonly record struct DogInfo(int Id, int OwnerId, Vector3 Position, float Yaw, float SecondsLeft);
+
+/// <summary>Estado privado do Caçador (munições, recarga e cão), com a hora local em que chegou.</summary>
+public sealed class HunterStatusInfo
+{
+    public bool AmmoEnabled;
+    public int Ammo, Magazine;
+    /// <summary>Segundos de recarga que faltavam quando chegou (−1 = não está a recarregar).</summary>
+    public float ReloadLeft = -1;
+    public float DogReadyIn;
+    /// <summary>Segundos de guarda do cão que faltavam (−1 = sem cão).</summary>
+    public float DogLeft = -1;
+    public double ReceivedAt;
+}
 
 /// <summary>Resultado de uma ronda (ou da partida, se Final).</summary>
 public sealed class RoundResultInfo
@@ -108,6 +123,15 @@ public partial class GameClient : Node
     public event Action<ActionInfo> ActionStarted;
     public event Action<int, bool> ActionEnded;
     public event Action<string> MissionRejected;
+    public HunterStatusInfo HunterStatus { get; private set; }
+    public event Action HunterStatusChanged;
+    public event Action<DogInfo> DogPlaced;
+    public event Action<int> DogGone;
+    public event Action<int> DogBarked;
+    /// <summary>O cão farejou um Animal: (cão, Animal, segundos do marcador).</summary>
+    public event Action<int, int, float> DogAlerted;
+    /// <summary>Rasteira: (Caçador, Animal, segundos no chão).</summary>
+    public event Action<int, int, float> Tripped;
     public event Action NpcCatalogChanged;
 
     public event Action Connected;
@@ -440,6 +464,40 @@ public partial class GameClient : Node
             case Msg.MissionRejected:
                 MissionRejected?.Invoke(r.Str(256));
                 break;
+            case Msg.HunterStatus:
+                HunterStatus = new HunterStatusInfo
+                {
+                    AmmoEnabled = r.Bool(), Ammo = r.Byte(), Magazine = r.Byte(), ReloadLeft = r.Float(),
+                    DogReadyIn = r.Float(), DogLeft = r.Float(), ReceivedAt = Now,
+                };
+                HunterStatusChanged?.Invoke();
+                break;
+            case Msg.DogPlaced:
+            {
+                var d = new DogInfo(r.Int(), r.Int(), r.Vec3(), r.Float(), r.Float());
+                if (d.Position.IsFinite() && float.IsFinite(d.Yaw)) DogPlaced?.Invoke(d with { SecondsLeft = Math.Clamp(d.SecondsLeft, 0, 120) });
+                break;
+            }
+            case Msg.DogGone:
+                DogGone?.Invoke(r.Int());
+                break;
+            case Msg.DogBark:
+                DogBarked?.Invoke(r.Int());
+                break;
+            case Msg.DogAlert:
+            {
+                int dog = r.Int(), animal = r.Int();
+                float secs = r.Float();
+                DogAlerted?.Invoke(dog, animal, float.IsFinite(secs) ? Math.Clamp(secs, 0, 10) : 3);
+                break;
+            }
+            case Msg.Tripped:
+            {
+                int hunter = r.Int(), animal = r.Int();
+                float secs = r.Float();
+                Tripped?.Invoke(hunter, animal, float.IsFinite(secs) ? Math.Clamp(secs, 0.5f, 10) : 4.9f);
+                break;
+            }
             case Msg.RoundResult:
             {
                 var res = new RoundResultInfo { Final = r.Bool(), Round = r.Int(), Rounds = r.Int(), Winner = (Winner)r.Byte(), Reason = r.Str(256) };
@@ -543,6 +601,8 @@ public partial class GameClient : Node
     public void Poop() => Send(new PacketWriter(Msg.Poop), true);
     public void StartMission(int missionId) => Send(new PacketWriter(Msg.MissionStart).Byte((byte)missionId), true);
     public void CancelMission() => Send(new PacketWriter(Msg.MissionCancel), true);
+    public void PlaceDog(Vector3 target) => Send(new PacketWriter(Msg.PlaceDog).Vec3(target), true);
+    public void Trip() => Send(new PacketWriter(Msg.Trip), true);
 
     /// <summary>Este jogador está vivo na ronda (Caçadores estão sempre).</summary>
     public bool IsAlive(int id) => MatchState == null || MatchState.MatchId != Room?.MatchId || !MatchState.Players.TryGetValue(id, out var e) || e.alive;

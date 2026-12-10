@@ -31,6 +31,9 @@ public partial class CameraRig : Node3D
     /// <summary>Função de altura do terreno, para a câmara não entrar no chão.</summary>
     public Func<float, float, float> GroundHeight { get; set; }
 
+    /// <summary>1.ª pessoa: 0 = de pé, 1 = deitado no chão (rasteira).</summary>
+    public float Fall { get; set; }
+
     private Vector3 _smoothedPivot;
     private bool _hasPivot;
 
@@ -79,8 +82,9 @@ public partial class CameraRig : Node3D
         Camera.Fov = Mode == CameraMode.FirstPerson ? G.Fov : G.Fov - 5f;
         if (Mode == CameraMode.FirstPerson)
         {
-            GlobalPosition = targetGround + Vector3.Up * MoverParams.HunterEyeHeight;
-            GlobalRotation = new Vector3(Pitch, Yaw, 0);
+            float f = Math.Clamp(Fall, 0f, 1f);
+            GlobalPosition = targetGround + Vector3.Up * Mathf.Lerp(MoverParams.HunterEyeHeight, 0.32f, f);
+            GlobalRotation = new Vector3(Mathf.Lerp(Pitch, 0.25f, f), Yaw, 1.3f * f);
             return;
         }
         Vector3 pivot = targetGround + Vector3.Up * PivotHeight;

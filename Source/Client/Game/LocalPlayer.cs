@@ -38,6 +38,32 @@ public partial class LocalPlayer : Node3D
     /// <summary>A meio de uma mini-missão: o animal não anda (o servidor também o mantém parado).</summary>
     public bool Frozen { get; set; }
     public AnimalVisual AnimalBody => _animal;
+    /// <summary>Caçador caído (rasteira): não anda nem dispara até esta hora (relógio local).</summary>
+    public double StunnedUntil { get; private set; }
+    private double _fallStart = double.NaN;
+    public bool Stunned => Time.GetTicksMsec() / 1000.0 < StunnedUntil;
+
+    /// <summary>Rasteira: a câmara vai ao chão, fica lá e volta a subir; o jogador não se mexe.</summary>
+    public void StartFall(float seconds)
+    {
+        _fallStart = Time.GetTicksMsec() / 1000.0;
+        StunnedUntil = _fallStart + seconds;
+    }
+
+    private void UpdateFall()
+    {
+        if (double.IsNaN(_fallStart)) return;
+        float t = (float)(Time.GetTicksMsec() / 1000.0 - _fallStart);
+        const float hit = MatchRules.TripHitSec, fall = MatchRules.TripFallSec, lie = MatchRules.TripLieSec, up = MatchRules.TripGetUpSec;
+        float k;
+        if (t < hit) k = 0.08f * MathF.Sin(t / hit * MathF.PI);
+        else if (t < hit + fall) { float x = (t - hit) / fall; k = x * x; }
+        else if (t < hit + fall + lie) k = 1f;
+        else if (t < hit + fall + lie + up) { float x = (t - hit - fall - lie) / up; k = 1f - x * x * (3 - 2 * x); }
+        else { k = 0; _fallStart = double.NaN; }
+        Rig.Fall = k;
+        if (_fpGun != null) _fpGun.Visible = k < 0.35f;
+    }
 
     public static LocalPlayer Create(IPlayerSession session, CameraRig rig)
     {
@@ -78,11 +104,12 @@ public partial class LocalPlayer : Node3D
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
-        bool moveOk = InputEnabled && !Frozen;
+        bool frozen = Frozen || Stunned;
+        bool moveOk = InputEnabled && !frozen;
         var input = new PlayerInput
         {
-            Move = Frozen ? Vector2.Zero : ScriptedMove ?? (moveOk && Input.MouseMode == Input.MouseModeEnum.Captured ? InputSetup.MoveVector() : Vector2.Zero),
-            Run = !Frozen && (ScriptedMove != null ? ScriptedRun : moveOk && Input.IsActionPressed(InputSetup.Run)),
+            Move = frozen ? Vector2.Zero : ScriptedMove ?? (moveOk && Input.MouseMode == Input.MouseModeEnum.Captured ? InputSetup.MoveVector() : Vector2.Zero),
+            Run = !frozen && (ScriptedMove != null ? ScriptedRun : moveOk && Input.IsActionPressed(InputSetup.Run)),
             ViewYaw = Rig.Yaw,
             ViewPitch = Role == Role.Hunter ? Rig.Pitch : 0f,
             Dt = dt,
@@ -100,7 +127,11 @@ public partial class LocalPlayer : Node3D
         }
     }
 
-    public override void _Process(double delta) => SyncVisual((float)delta);
+    public override void _Process(double delta)
+    {
+        UpdateFall();
+        SyncVisual((float)delta);
+    }
 
     private void SyncVisual(float dt)
     {

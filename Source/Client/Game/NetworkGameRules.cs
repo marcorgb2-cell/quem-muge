@@ -109,7 +109,7 @@ public partial class NetworkGame
     /// <summary>Automação (testes com janelas): dispara mesmo sem o rato capturado.</summary>
     public bool AutomationControlled { get; set; }
 
-    private bool CanShoot => Player != null && Client.Me?.PlayingAs == Team.Hunter && !InIntermission && !_menu.Visible
+    private bool CanShoot => Player != null && Client.Me?.PlayingAs == Team.Hunter && !InIntermission && !_menu.Visible && !Player.Stunned
                              && (Input.MouseMode == Input.MouseModeEnum.Captured || AutomationControlled);
 
     /// <summary>Dispara (o servidor decide o que foi atingido, com base no que este ecrã mostrava).</summary>
@@ -118,7 +118,9 @@ public partial class NetworkGame
         if (!CanShoot) return false;
         double now = Client.Now;
         if (now - _lastShotLocal < MatchRules.ShotCooldown) return false;
+        if (!HunterCanFire()) return false;
         _lastShotLocal = now;
+        _shotsSinceStatus++;
         Client.Shoot(ServerNow - RemoteActor.InterpolationDelay, _rig.Yaw, _rig.Pitch);
         Player.Recoil(); // resposta imediata no ecrã; o resultado chega do servidor
         return true;

@@ -21,6 +21,10 @@ public static class InputSetup
     public const string Interact = "interagir";
     /// <summary>Animal: mostrar as missões enquanto a tecla está premida (Tab).</summary>
     public const string Missions = "missoes";
+    /// <summary>Caçador: pôr o cão de guarda (G).</summary>
+    public const string Dog = "cao";
+    /// <summary>Animal: rasteira ao Caçador (F).</summary>
+    public const string Trip = "rasteira";
 
     public static void Ensure()
     {
@@ -33,6 +37,8 @@ public static class InputSetup
         Key(Poop, Godot.Key.C);
         Key(Interact, Godot.Key.E);
         Key(Missions, Godot.Key.Tab);
+        Key(Dog, Godot.Key.G);
+        Key(Trip, Godot.Key.F);
     }
 
     /// <summary>Muda a tecla de falar (definições pessoais).</summary>

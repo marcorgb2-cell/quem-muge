@@ -140,7 +140,7 @@ public sealed class Room
         m.DisconnectedAt = null;
         m.Info.Connected = true;
         SendNpcCatalog(id);
-        if (Phase == RoomPhase.Playing && IntermissionUntil == null) Match?.SendMissions(id);
+        if (Phase == RoomPhase.Playing && IntermissionUntil == null) { Match?.SendMissions(id); Match?.SendHunterToolsTo(id, _now); }
         // Quem volta durante os resultados (ou depois do fim) também os vê.
         if (LastResult != null && (IntermissionUntil != null || Phase == RoomPhase.Lobby))
             Outbox.Add(new Outgoing(id, LastResult, true));
@@ -475,7 +475,7 @@ public sealed class Room
     {
         if (Phase != RoomPhase.Playing || Simulation == null || IntermissionUntil != null || Get(id)?.DisconnectedAt != null) return false;
         // Durante uma mini-missão o animal não se mexe (o servidor ignora o movimento pedido).
-        if (Match?.IsActing(id) == true) { input.Move = Godot.Vector2.Zero; input.Run = false; }
+        if (Match?.IsFrozen(id, _now) == true) { input.Move = Godot.Vector2.Zero; input.Run = false; }
         return Simulation.ApplyInput(id, input);
     }
 
@@ -490,6 +490,17 @@ public sealed class Room
     }
 
     public void CancelMission(int id) { if (InLiveRound(id)) Match.CancelMission(id); }
+
+    /// <summary>Caçador põe o cão de guarda (G).</summary>
+    public void PlaceDog(int id, Godot.Vector3 target) => Reply(id, InLiveRound(id) ? Match.PlaceDog(id, target, _now) : null);
+
+    /// <summary>Animal passa uma rasteira (F).</summary>
+    public void Trip(int id) => Reply(id, InLiveRound(id) ? Match.Trip(id, _now) : null);
+
+    private void Reply(int id, string why)
+    {
+        if (why != null) Outbox.Add(new Outgoing(id, new PacketWriter(Msg.MissionRejected).Str(why), true));
+    }
 
     /// <summary>Disparo de um Caçador (o servidor decide o que foi atingido).</summary>
     public ShotResult? Shoot(int id, double viewTime, float yaw, float pitch) =>

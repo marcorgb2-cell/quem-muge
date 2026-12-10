@@ -21,6 +21,8 @@ public partial class HunterVisual : Node3D
     public const string RunAnim = Prefix + "Run_Shoot";
     public const string ShootAnim = Prefix + "Idle_Gun_Shoot";
     private const string AimPose = Prefix + "Idle_Gun_Pointing";
+    public const string HitAnim = Prefix + "HitRecieve";
+    public const string FallAnim = Prefix + "Death";
     /// <summary>Velocidades (m/s) a que andar e correr parecem naturais neste modelo.</summary>
     private const float WalkNatural = 1.45f, RunNatural = 4.2f;
 
@@ -95,7 +97,7 @@ public partial class HunterVisual : Node3D
     {
         if (_player == null) return;
         double now = Time.GetTicksMsec() / 1000.0;
-        if (now < _shootUntil) return;
+        if (now < _shootUntil || Tripping) return;
         string anim; float scale;
         if (speed < 0.15f) { anim = IdleAnim; scale = 1f; }
         else if (speed < runSpeed * AnimalVisual.GallopThreshold) { anim = WalkAnim; scale = Math.Clamp(speed / WalkNatural, 0.5f, 2.2f); }
@@ -115,4 +117,59 @@ public partial class HunterVisual : Node3D
     }
 
     public static float EyeHeight => MoverParams.HunterEyeHeight;
+
+    // ---------- Rasteira: atingido → cai → fica deitado → levanta-se ----------
+
+    private double _tripStart = double.NaN;
+    private int _tripPhase = -1;
+    public bool Tripping => !double.IsNaN(_tripStart);
+    /// <summary>Fase atual da queda (0 atingido, 1 a cair, 2 deitado, 3 a levantar-se; −1 de pé).</summary>
+    public int TripPhase => _tripPhase;
+
+    public void PlayTrip()
+    {
+        if (_player == null) return;
+        _tripStart = Time.GetTicksMsec() / 1000.0;
+        _tripPhase = -1;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!Tripping || _player == null) return;
+        float t = (float)(Time.GetTicksMsec() / 1000.0 - _tripStart);
+        const float hit = QuemMuge.Server.MatchRules.TripHitSec, fall = QuemMuge.Server.MatchRules.TripFallSec;
+        const float lie = QuemMuge.Server.MatchRules.TripLieSec, up = QuemMuge.Server.MatchRules.TripGetUpSec;
+        int phase = t < hit ? 0 : t < hit + fall ? 1 : t < hit + fall + lie ? 2 : t < hit + fall + lie + up ? 3 : 4;
+        if (phase == _tripPhase) return;
+        _tripPhase = phase;
+        var fallAnim = _player.GetAnimation(FallAnim);
+        fallAnim.LoopMode = Animation.LoopModeEnum.None;
+        switch (phase)
+        {
+            case 0:
+                _player.SpeedScale = 1f;
+                _player.Play(HitAnim, 0.05);
+                break;
+            case 1:
+                _player.SpeedScale = (float)(fallAnim.Length / fall);
+                _player.Play(FallAnim, 0.1);
+                break;
+            case 2:
+                // Fica deitado: a animação de cair parou na última pose.
+                _player.Pause();
+                _player.Seek(fallAnim.Length, true);
+                break;
+            case 3:
+                // Levantar-se: a queda ao contrário, em 1 s.
+                _player.SpeedScale = (float)(fallAnim.Length / up);
+                _player.PlayBackwards(FallAnim, 0);
+                break;
+            default:
+                _tripStart = double.NaN;
+                _tripPhase = -1;
+                _player.SpeedScale = 1f;
+                _player.Play(IdleAnim, 0.25);
+                break;
+        }
+    }
 }

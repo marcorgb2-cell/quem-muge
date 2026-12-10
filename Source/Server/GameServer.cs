@@ -246,6 +246,19 @@ public partial class GameServer : Node
                 FlushAudio(room);
                 return;
             }
+            case Msg.PlaceDog:
+            {
+                var target = r.Vec3();
+                if (room == null) return;
+                room.PlaceDog(s.PlayerId, target);
+                FlushAudio(room);
+                return;
+            }
+            case Msg.Trip:
+                if (room == null) return;
+                room.Trip(s.PlayerId);
+                FlushAudio(room);
+                return;
             case Msg.MissionCancel:
                 if (room == null) return;
                 room.CancelMission(s.PlayerId);

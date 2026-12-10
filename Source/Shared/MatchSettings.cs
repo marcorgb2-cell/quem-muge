@@ -62,6 +62,12 @@ public sealed class MatchSettings
     public float SoundDetectionRadius { get; set; } = 20f;
     /// <summary>Pontos por cada mini-missão cumprida (0 = as missões não dão pontos).</summary>
     public int MissionPoints { get; set; } = 20;
+    /// <summary>Munições limitadas (recarregam na zona da cabana).</summary>
+    public bool AmmoEnabled { get; set; } = true;
+    /// <summary>Balas no carregador.</summary>
+    public int MagazineSize { get; set; } = 6;
+    /// <summary>Segundos a recarregar dentro da zona da cabana.</summary>
+    public int ReloadSec { get; set; } = 5;
 
     // --- Sala ---
     public string RoomName { get; set; } = "Sala";
@@ -132,6 +138,8 @@ public sealed class MatchSettings
         }
         SoundDetectionRadius = ClampF(nameof(SoundDetectionRadius), SoundDetectionRadius, 2f, 200f);
         MissionPoints = ClampI(nameof(MissionPoints), MissionPoints, 0, 100);
+        MagazineSize = ClampI(nameof(MagazineSize), MagazineSize, 1, 20);
+        ReloadSec = ClampI(nameof(ReloadSec), ReloadSec, 1, 20);
 
         string name = (RoomName ?? "").Trim();
         if (name.Length == 0) name = "Sala";

@@ -478,6 +478,58 @@ public partial class App : Node
         }
     }
 
+    /// <summary>Animal automático (<c>--qm-rasteira</c>): vai para trás do Caçador e passa-lhe uma rasteira.</summary>
+    private async Task TripLoop()
+    {
+        double nextTry = 0, stuckCheck = 0, detourUntil = 0;
+        float detour = 0;
+        Vector2 lastPos = Vector2.Zero;
+        var rng = new Random(Client.PlayerId);
+        while (IsInsideTree())
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            if (CurrentScreen is not NetworkGame game || game.Player is not LocalPlayer lp || Client.Me?.PlayingAs != Team.Animal) continue;
+            game.AutomationControlled = true;
+            var hunter = game.Remotes.Values.FirstOrDefault(r => r.Role == Role.Hunter);
+            if (hunter == null) continue;
+            double now = Time.GetTicksMsec() / 1000.0;
+            var h = hunter.Latest;
+            var behind = h.Position - Movement.Forward(h.Yaw) * 1.3f;
+            var pos = lp.Mover.State.Position;
+            float dist = behind.DistanceTo(pos);
+            if (dist < 0.6f)
+            {
+                lp.ScriptedMove = Vector2.Zero;
+                if (now >= nextTry) { nextTry = now + 0.7; game.TryTrip(); }
+                continue;
+            }
+            if (now >= stuckCheck)
+            {
+                if (pos.DistanceTo(lastPos) < 0.8f && now > detourUntil) { detourUntil = now + 1.4; detour = (rng.Next(2) * 2 - 1) * 1.3f; }
+                lastPos = pos; stuckCheck = now + 2.0;
+            }
+            float yaw = Movement.YawOf((behind - pos).Normalized());
+            lp.Rig.Yaw = now < detourUntil ? yaw + detour : yaw;
+            lp.ScriptedMove = new Vector2(0, 1);
+            lp.ScriptedRun = dist > 5f;
+        }
+    }
+
+    /// <summary>Caçador automático (<c>--qm-cao=s</c>): passados s segundos põe o cão a olhar um pouco para o chão.</summary>
+    private async Task DogAfter(float seconds)
+    {
+        await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+        if (CurrentScreen is NetworkGame game && game.Player is LocalPlayer lp)
+        {
+            game.AutomationControlled = true;
+            lp.Rig.Pitch = -0.35f;
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            GD.Print("[cao] pedido: " + game.PlaceDog());
+            await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+            lp.Rig.Pitch = -0.05f;
+        }
+    }
+
     /// <summary>
     /// Diagnóstico do microfone real (<c>--qm-testar-microfone</c>): lista os microfones, ouve 4 s e
     /// diz se chega som (tudo a zero costuma ser a privacidade do Windows a bloquear o acesso).
@@ -590,10 +642,13 @@ public partial class App : Node
             sim.Mode = SimulatedMicSource.Pattern.Silence;
         if (state == "jogo" && _args.TryGetValue("cacar", out var huntMode)) _ = HuntLoop(huntMode);
         if (state == "jogo" && _args.ContainsKey("missoes")) _ = MissionLoop();
+        if (state == "jogo" && _args.ContainsKey("rasteira")) _ = TripLoop();
+        if (state == "jogo" && _args.TryGetValue("cao", out var dogSec)) _ = DogAfter(float.Parse(dogSec == "" ? "5" : dogSec, CultureInfo.InvariantCulture));
         if (state == "jogo" && CurrentScreen is NetworkGame ng)
         {
             ng.ForceMissionPanel = _args.ContainsKey("painel-missoes");
             ng.ActionShown += a => AutomationOnState("acao");
+            ng.ToolEvent += e => AutomationOnState(e);
         }
         if (state == "jogo" && _args.TryGetValue("coco", out var every))
             _ = PoopLoop(float.TryParse(every, NumberStyles.Float, CultureInfo.InvariantCulture, out var e) ? Math.Max(0.5f, e) : 5f);
@@ -609,6 +664,11 @@ public partial class App : Node
                 var xy = mv.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
                 lp.ScriptedMove = new Vector2(xy[0], xy[1]);
                 lp.ScriptedRun = _args.ContainsKey("correr");
+                if (_args.TryGetValue("mover-ate", out var stopAfter))
+                {
+                    await ToSignal(GetTree().CreateTimer(float.Parse(stopAfter, CultureInfo.InvariantCulture)), SceneTreeTimer.SignalName.Timeout);
+                    if (GodotObject.IsInstanceValid(lp)) lp.ScriptedMove = Vector2.Zero;
+                }
             }
         }
         if (_args.TryGetValue("captura-em", out var when) && when == state && _args.TryGetValue("screenshot", out var path))

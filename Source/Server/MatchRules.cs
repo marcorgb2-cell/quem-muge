@@ -172,6 +172,7 @@ public sealed partial class MatchRules
         }
         NpcCallsTick(now);
         MissionsTick(now);
+        HunterToolsTick(now);
         RecordHistory(now);
         CheckEnd();
     }
@@ -302,6 +303,8 @@ public sealed partial class MatchRules
         if (!Sim.Players.TryGetValue(hunterId, out var hunter) || hunter.Role != Role.Hunter) return null;
         if (_lastShot.TryGetValue(hunterId, out var last) && now - last < ShotCooldown - 0.05) return null;
         if (!float.IsFinite(yaw) || !float.IsFinite(pitch)) return null;
+        if (now < Kit(hunterId).StunUntil) return null; // caído (rasteira)
+        if (!UseAmmo(hunterId)) return null;           // sem munições: tem de ir à cabana
         _lastShot[hunterId] = now;
         ShotsFired++;
         pitch = Math.Clamp(pitch, -PlayerInput.MaxPitch, PlayerInput.MaxPitch);

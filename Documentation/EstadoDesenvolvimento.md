@@ -244,7 +244,7 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 
 ## Atualização "missões e mapa" (plano aprovado em 2026-12-10)
 
-Etapas: 1 análise ✅ · 2 cabana e mapa ✅ (v0.10.0) · 3 mini-missões ✅ (v0.11.0) · 4 munições, cão e rasteira ·
+Etapas: 1 análise ✅ · 2 cabana e mapa ✅ (v0.10.0) · 3 mini-missões ✅ (v0.11.0) · 4 munições, cão e rasteira ✅ (v0.12.0) ·
 5 iluminação e hora do dia · 6 testes finais. Temporizador sem alterações (420 s, −30 s, +30 s, máx. 600 s).
 Decisões: tudo feito por código (sem descargas); só os Caçadores entram na cabana; os Caçadores começam
 cada ronda na cabana; missões 20 pontos; carregador 6 balas, recarga 5 s; cão 12 m / 60 s / espera 90 s /
@@ -300,6 +300,32 @@ marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 m
   - Limitações: os NPCs ainda não fazem estas ações, por isso um animal a fazer uma missão **pode
     denunciar-se** ao Caçador (é o risco da missão); a animação de "saltar o tronco" é no lugar (não passa
     para o outro lado); a câmara de 3.ª pessoa pode ficar atrás de um tronco durante a ação.
+
+- **v0.12.0 — munições, cão de guarda e rasteira** (etapa 4):
+  - **Munições** (ligadas por omissão; nas definições: "Munições limitadas", "Balas no carregador" 1–20,
+    "Tempo de recarga" 1–20 s): o servidor conta as balas e recusa tiros sem munições. Recarrega só no
+    círculo amarelo dentro da cabana: ao fim de 5 s parado lá dentro fica cheio; sair do círculo recomeça.
+    No ecrã do Caçador: balas (▮▮▮▯▯▯ 3/6), barra de recarga e aviso "Sem munições — volta à cabana".
+  - **Cão de guarda** (G): o Caçador põe-no onde olha, até 12 m; 1 de cada vez, fica 60 s, espera 90 s
+    entre cães. Husky com colete e coleira vermelhos e um círculo vermelho de 12 m no chão (todos veem).
+    Quando um Animal (não NPC) entra no círculo, o cão ladra (todos ouvem; som feito por código) e o
+    Caçador vê uma seta amarela por cima desse Animal durante 3 s, através de tudo; o mesmo Animal só
+    volta a ser denunciado 8 s depois. O Animal recebe o aviso "O cão farejou-te!". Os outros Animais
+    não sabem quem foi.
+  - **Rasteira** (F, Animais): a 2 m e só por trás (60° para cada lado), espera de 20 s. O Caçador leva
+    o toque (0,5 s), cai (0,9 s), fica deitado 2,5 s e levanta-se em 1 s: nesse tempo não anda nem
+    dispara e a recarga é interrompida. Os outros veem a animação (HitRecieve → Death → Death ao
+    contrário); o próprio Caçador vê a câmara cair ao chão e voltar a subir; ouve-se a pancada.
+    Não funciona a meio de uma missão nem com o Caçador já no chão.
+  - Protocolo 10 (a 0.12 não joga com a 0.11). Testes: 118 (6 novos: 6 balas e depois nada; recarga só no
+    círculo e reinicia ao sair; munições ilimitadas e limites das definições; cão a 12 m, um de cada vez,
+    ladra para todos, alerta só ao Caçador e ao Animal, 8 s, NPCs não contam, 60 s e 90 s; rasteira só por
+    trás e a 2 m, Caçador parado e sem disparar 4,9 s, espera de 20 s, não durante missão; rede a sério com
+    2 clientes). Teste com 2 janelas: o Caçador pôs o cão, o cão farejou o Lobo (seta e aviso), o Lobo
+    automático passou 3 rasteiras e os dois ecrãs mostraram a queda.
+  - Limitações: com as janelas de teste escondidas o relógio do servidor atrasa-se um pouco face ao
+    relógio real, e o contador da rasteira no Animal pode dizer "pronta" 1–2 s antes do servidor (o
+    servidor recusa e avisa); o cão não se mexe nem persegue; as balas não se veem na espingarda.
 
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.

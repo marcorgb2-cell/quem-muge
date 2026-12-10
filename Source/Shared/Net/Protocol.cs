@@ -10,7 +10,7 @@ namespace QuemMuge.Shared.Net;
 public static class NetConfig
 {
     /// <summary>Muda sempre que o formato das mensagens muda (clientes antigos são recusados).</summary>
-    public const int ProtocolVersion = 9; // 9: mini-missões dos Animais
+    public const int ProtocolVersion = 10; // 10: munições, cão de guarda e rasteira
     /// <summary>Ids dos NPCs começam aqui (os jogadores têm ids pequenos).</summary>
     public const int NpcIdBase = 1_000_000;
     /// <summary>Porta UDP do jogo (ENet). Se estiver ocupada, o servidor tenta as seguintes.</summary>
@@ -61,6 +61,10 @@ public enum Msg : byte
     Poop,
     /// <summary>Animal começa uma mini-missão (byte id) ou cancela a que está a fazer.</summary>
     MissionStart, MissionCancel,
+    /// <summary>Caçador põe o cão de guarda (Vec3 ponto pedido).</summary>
+    PlaceDog,
+    /// <summary>Animal passa uma rasteira ao Caçador.</summary>
+    Trip,
     // Servidor → cliente
     Welcome = 64, Error, RoomList, RoomState, Kicked, Snapshot, RoomClosed,
     /// <summary>Voz de outro jogador, já filtrada por proximidade.</summary>
@@ -90,8 +94,18 @@ public enum Msg : byte
     ActionStart,
     /// <summary>A ação de um Animal acabou: id, cumprida.</summary>
     ActionEnd,
-    /// <summary>Pedido de missão recusado (motivo; só para quem pediu).</summary>
+    /// <summary>Pedido recusado (missão, cão, rasteira): motivo, só para quem pediu.</summary>
     MissionRejected,
+    /// <summary>Estado privado do Caçador: munições ligadas, balas, carregador, recarga (s, −1), cão pronto em (s), cão ativo (s, −1).</summary>
+    HunterStatus,
+    /// <summary>Cão de guarda: id, dono, posição, yaw, segundos que faltam.</summary>
+    DogPlaced, DogGone,
+    /// <summary>O cão ladrou (id do cão; para todos ouvirem).</summary>
+    DogBark,
+    /// <summary>Quem o cão farejou (cão, Animal, segundos do marcador): só para Caçadores e o próprio Animal.</summary>
+    DogAlert,
+    /// <summary>Rasteira: Caçador, Animal, segundos no chão.</summary>
+    Tripped,
 }
 
 /// <summary>Equipa de um membro da sala.</summary>
