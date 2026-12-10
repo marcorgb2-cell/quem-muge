@@ -238,6 +238,19 @@ public partial class GameServer : Node
                 room.Poop(s.PlayerId);
                 FlushAudio(room);
                 return;
+            case Msg.MissionStart:
+            {
+                int missionId = r.Byte();
+                if (room == null) return;
+                room.StartMission(s.PlayerId, missionId);
+                FlushAudio(room);
+                return;
+            }
+            case Msg.MissionCancel:
+                if (room == null) return;
+                room.CancelMission(s.PlayerId);
+                FlushAudio(room);
+                return;
             default: return;
         }
         if (error != null) Send(peerId, new PacketWriter(Msg.Error).Str(error), true);

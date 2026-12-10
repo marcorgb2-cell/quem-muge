@@ -321,9 +321,9 @@ public static class ControlsHelp
         return role switch
         {
             "cacador" => common + "\nClique esquerdo — disparar (atingir um NPC custa tempo!)",
-            "animal" => common + "\nRoda do rato — aproximar/afastar a câmara     C — deixar um coco (diversão; cuidado, denuncia-te!)\nFaz barulho perto do Caçador para ganhar pontos; cumpre os desafios de som.",
+            "animal" => common + "\nRoda do rato — aproximar/afastar a câmara     C — deixar um coco (diversão; cuidado, denuncia-te!)\nE — fazer a missão (no sítio certo; E outra vez cancela)     Tab (manter) — ver as tuas missões\nFaz barulho perto do Caçador e cumpre missões e desafios de som para ganhar pontos.",
             "espectador" => "Q / E — mudar o jogador que estás a ver     Rato — rodar a câmara     Esc — menu",
-            _ => common + "\nCaçador: clique esquerdo — disparar\nAnimal: roda do rato — aproximar/afastar a câmara · C — deixar um coco\nEspectador: Q / E — mudar de jogador",
+            _ => common + "\nCaçador: clique esquerdo — disparar\nAnimal: roda do rato — aproximar/afastar a câmara · C — deixar um coco · E — fazer missão · Tab — ver missões\nEspectador: Q / E — mudar de jogador",
         };
     }
 }

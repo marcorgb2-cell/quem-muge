@@ -42,6 +42,7 @@ public partial class SettingsForm : VBoxContainer
         new("FailHighlightSec", "Destaque de quem falha desafios", "Jogabilidade", 1, 120, 1, "s"),
         new("Scoring", "Sistema de pontuação", "Jogabilidade"),
         new("SoundDetectionRadius", "Distância de deteção de som", "Jogabilidade", 2, 200, 1, "m"),
+        new("MissionPoints", "Pontos por mini-missão", "Jogabilidade", 0, 100, 5, ""),
         new("RoomName", "Nome da sala", "Sala"),
         new("AccessCode", "Código de acesso", "Sala"),
         new("IsPublic", "Sala pública", "Sala"),

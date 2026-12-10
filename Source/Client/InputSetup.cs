@@ -17,6 +17,10 @@ public static class InputSetup
     public const string Talk = "falar";
     /// <summary>Animal: deixar um coco (C).</summary>
     public const string Poop = "coco";
+    /// <summary>Animal: fazer/cancelar a mini-missão (E).</summary>
+    public const string Interact = "interagir";
+    /// <summary>Animal: mostrar as missões enquanto a tecla está premida (Tab).</summary>
+    public const string Missions = "missoes";
 
     public static void Ensure()
     {
@@ -27,6 +31,8 @@ public static class InputSetup
         Key(Run, Godot.Key.Shift);
         Key(Talk, Godot.Key.V);
         Key(Poop, Godot.Key.C);
+        Key(Interact, Godot.Key.E);
+        Key(Missions, Godot.Key.Tab);
     }
 
     /// <summary>Muda a tecla de falar (definições pessoais).</summary>

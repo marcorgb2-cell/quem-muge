@@ -10,7 +10,7 @@ namespace QuemMuge.Shared.Net;
 public static class NetConfig
 {
     /// <summary>Muda sempre que o formato das mensagens muda (clientes antigos são recusados).</summary>
-    public const int ProtocolVersion = 8; // 8: mapa novo (cabana, lagos, riacho, elementos naturais)
+    public const int ProtocolVersion = 9; // 9: mini-missões dos Animais
     /// <summary>Ids dos NPCs começam aqui (os jogadores têm ids pequenos).</summary>
     public const int NpcIdBase = 1_000_000;
     /// <summary>Porta UDP do jogo (ENet). Se estiver ocupada, o servidor tenta as seguintes.</summary>
@@ -59,6 +59,8 @@ public enum Msg : byte
     Shoot,
     /// <summary>Animal deixa um coco (tecla C; só por diversão).</summary>
     Poop,
+    /// <summary>Animal começa uma mini-missão (byte id) ou cancela a que está a fazer.</summary>
+    MissionStart, MissionCancel,
     // Servidor → cliente
     Welcome = 64, Error, RoomList, RoomState, Kicked, Snapshot, RoomClosed,
     /// <summary>Voz de outro jogador, já filtrada por proximidade.</summary>
@@ -82,6 +84,14 @@ public enum Msg : byte
     PoopDropped,
     /// <summary>Um NPC faz o som gravado pelo jogador da sua espécie (int id do NPC).</summary>
     NpcCall,
+    /// <summary>As mini-missões deste jogador (só para ele): partida, n.º, (id, feita).</summary>
+    MissionList,
+    /// <summary>Um Animal começou uma ação (para todos verem a animação): id, missão, duração, yaw, alvo.</summary>
+    ActionStart,
+    /// <summary>A ação de um Animal acabou: id, cumprida.</summary>
+    ActionEnd,
+    /// <summary>Pedido de missão recusado (motivo; só para quem pediu).</summary>
+    MissionRejected,
 }
 
 /// <summary>Equipa de um membro da sala.</summary>

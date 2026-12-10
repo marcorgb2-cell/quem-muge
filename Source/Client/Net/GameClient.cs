@@ -30,6 +30,8 @@ public readonly record struct ShotInfo(int ShooterId, Vector3 From, Vector3 To, 
 
 /// <summary>Um coco no chão (só visual).</summary>
 public readonly record struct PoopInfo(int Id, int OwnerId, Vector3 Position, float Size);
+/// <summary>Um Animal começou uma ação (mini-missão): quem, que missão, duração, para onde olha e o alvo.</summary>
+public readonly record struct ActionInfo(int PlayerId, int MissionId, float Duration, float Yaw, Vector3 Target);
 
 /// <summary>Resultado de uma ronda (ou da partida, se Final).</summary>
 public sealed class RoundResultInfo
@@ -99,6 +101,13 @@ public partial class GameClient : Node
     /// <summary>Um NPC faz o som gravado (id do NPC).</summary>
     public event Action<int> NpcCalled;
     public event Action<RoundResultInfo> RoundEnded;
+    /// <summary>As minhas mini-missões desta ronda: (id, cumprida). Só valem se <see cref="MissionsMatch"/> for a partida atual.</summary>
+    public List<(int id, bool done)> Missions { get; } = new();
+    public int MissionsMatch { get; private set; } = -1;
+    public event Action MissionsChanged;
+    public event Action<ActionInfo> ActionStarted;
+    public event Action<int, bool> ActionEnded;
+    public event Action<string> MissionRejected;
     public event Action NpcCatalogChanged;
 
     public event Action Connected;
@@ -403,6 +412,34 @@ public partial class GameClient : Node
             case Msg.NpcCall:
                 NpcCalled?.Invoke(r.Int());
                 break;
+            case Msg.MissionList:
+            {
+                int match = r.Int();
+                int n = r.Byte();
+                if (n > 32) return;
+                Missions.Clear();
+                for (int i = 0; i < n; i++) Missions.Add((r.Byte(), r.Bool()));
+                MissionsMatch = match;
+                MissionsChanged?.Invoke();
+                break;
+            }
+            case Msg.ActionStart:
+            {
+                var a = new ActionInfo(r.Int(), r.Byte(), r.Float(), r.Float(), r.Vec3());
+                if (float.IsFinite(a.Duration) && float.IsFinite(a.Yaw) && a.Target.IsFinite())
+                    ActionStarted?.Invoke(a with { Duration = Math.Clamp(a.Duration, 0.1f, 30f) });
+                break;
+            }
+            case Msg.ActionEnd:
+            {
+                int id = r.Int();
+                bool ok = r.Bool();
+                ActionEnded?.Invoke(id, ok);
+                break;
+            }
+            case Msg.MissionRejected:
+                MissionRejected?.Invoke(r.Str(256));
+                break;
             case Msg.RoundResult:
             {
                 var res = new RoundResultInfo { Final = r.Bool(), Round = r.Int(), Rounds = r.Int(), Winner = (Winner)r.Byte(), Reason = r.Str(256) };
@@ -504,6 +541,8 @@ public partial class GameClient : Node
 
     /// <summary>Pede para deixar um coco (o servidor confirma e avisa todos).</summary>
     public void Poop() => Send(new PacketWriter(Msg.Poop), true);
+    public void StartMission(int missionId) => Send(new PacketWriter(Msg.MissionStart).Byte((byte)missionId), true);
+    public void CancelMission() => Send(new PacketWriter(Msg.MissionCancel), true);
 
     /// <summary>Este jogador está vivo na ronda (Caçadores estão sempre).</summary>
     public bool IsAlive(int id) => MatchState == null || MatchState.MatchId != Room?.MatchId || !MatchState.Players.TryGetValue(id, out var e) || e.alive;

@@ -27,7 +27,7 @@ public readonly record struct ShotResult(int ShooterId, Vector3 From, Vector3 To
 /// Regras de uma ronda, com autoridade do servidor: NPCs, tiros (com compensação do atraso
 /// da rede), tempo (±), pontuação dos Animais por barulho perto do Caçador e fim da ronda.
 /// </summary>
-public sealed class MatchRules
+public sealed partial class MatchRules
 {
     public const float ShotCooldown = 0.9f;
     public const float MaxShotRange = 150f;
@@ -171,6 +171,7 @@ public sealed class MatchRules
             else _awayBrains.Remove(p.Id);
         }
         NpcCallsTick(now);
+        MissionsTick(now);
         RecordHistory(now);
         CheckEnd();
     }

@@ -35,6 +35,9 @@ public partial class LocalPlayer : Node3D
     public bool ScriptedRun { get; set; }
     /// <summary>Quando false (menu aberto, por exemplo) o teclado não move o jogador.</summary>
     public bool InputEnabled { get; set; } = true;
+    /// <summary>A meio de uma mini-missão: o animal não anda (o servidor também o mantém parado).</summary>
+    public bool Frozen { get; set; }
+    public AnimalVisual AnimalBody => _animal;
 
     public static LocalPlayer Create(IPlayerSession session, CameraRig rig)
     {
@@ -75,10 +78,11 @@ public partial class LocalPlayer : Node3D
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        bool moveOk = InputEnabled && !Frozen;
         var input = new PlayerInput
         {
-            Move = ScriptedMove ?? (InputEnabled && Input.MouseMode == Input.MouseModeEnum.Captured ? InputSetup.MoveVector() : Vector2.Zero),
-            Run = ScriptedMove != null ? ScriptedRun : InputEnabled && Input.IsActionPressed(InputSetup.Run),
+            Move = Frozen ? Vector2.Zero : ScriptedMove ?? (moveOk && Input.MouseMode == Input.MouseModeEnum.Captured ? InputSetup.MoveVector() : Vector2.Zero),
+            Run = !Frozen && (ScriptedMove != null ? ScriptedRun : moveOk && Input.IsActionPressed(InputSetup.Run)),
             ViewYaw = Rig.Yaw,
             ViewPitch = Role == Role.Hunter ? Rig.Pitch : 0f,
             Dt = dt,

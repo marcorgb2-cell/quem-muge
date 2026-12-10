@@ -130,6 +130,7 @@ public partial class RemoteActor : Node3D
     public void ShowShot() => _hunter?.Shoot();
 
     public HunterVisual HunterBody => _hunter;
+    public AnimalVisual AnimalBody => _animal;
 
     public void Render(float serverTime, float dt)
     {

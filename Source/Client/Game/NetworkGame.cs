@@ -79,6 +79,7 @@ public partial class NetworkGame : Node3D
         Client.PoopDropped += OnPoop;
         Client.NpcCalled += OnNpcCall;
         Client.RoundEnded += OnRoundEnded;
+        HookMissions(true);
         if (IsSpectator) _rig.SetThirdPerson(1.5f);
 
         // Voz: cada jogador fala da sua posição; o "ouvido" está no próprio jogador.
@@ -103,6 +104,7 @@ public partial class NetworkGame : Node3D
         Client.RoundEnded -= OnRoundEnded;
         Client.PoopDropped -= OnPoop;
         Client.NpcCalled -= OnNpcCall;
+        HookMissions(false);
         Voice.AnchorFor = null;
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
@@ -184,6 +186,7 @@ public partial class NetworkGame : Node3D
 
         UpdateAudioUi();
         UpdateRulesUi();
+        UpdateMissionsUi();
     }
 
     // ---------- Som: medidor, desafios, destaques ----------
@@ -242,6 +245,7 @@ public partial class NetworkGame : Node3D
         var ui = new CanvasLayer { Name = "UI" };
         AddChild(ui);
         BuildRulesUi(ui);
+        BuildMissionsUi(ui);
         _hud = OutlinedLabel(new Vector2(16, 12));
         ui.AddChild(_hud);
         _overlay = OutlinedLabel(new Vector2(16, 60));
@@ -375,6 +379,7 @@ public partial class NetworkGame : Node3D
             else if (IsSpectator && k.Keycode == Key.E) CycleSpectator(1);
             else if (IsSpectator && k.Keycode == Key.Q) CycleSpectator(-1);
             else if (e.IsActionPressed(InputSetup.Poop)) TryPoop();
+            else if (e.IsActionPressed(InputSetup.Interact)) Interact();
         }
         else if (e is InputEventMouseButton b && b.Pressed && b.ButtonIndex == MouseButton.Left && !_menu.Visible)
         {

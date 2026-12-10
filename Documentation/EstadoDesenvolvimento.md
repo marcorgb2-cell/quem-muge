@@ -244,7 +244,7 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 
 ## Atualização "missões e mapa" (plano aprovado em 2026-12-10)
 
-Etapas: 1 análise ✅ · 2 cabana e mapa ✅ (v0.10.0) · 3 mini-missões · 4 munições, cão e rasteira ·
+Etapas: 1 análise ✅ · 2 cabana e mapa ✅ (v0.10.0) · 3 mini-missões ✅ (v0.11.0) · 4 munições, cão e rasteira ·
 5 iluminação e hora do dia · 6 testes finais. Temporizador sem alterações (420 s, −30 s, +30 s, máx. 600 s).
 Decisões: tudo feito por código (sem descargas); só os Caçadores entram na cabana; os Caçadores começam
 cada ronda na cabana; missões 20 pontos; carregador 6 balas, recarga 5 s; cão 12 m / 60 s / espera 90 s /
@@ -275,6 +275,31 @@ marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 m
   - Limitações: as janelas da cabana são de vidro (não se dispara por elas); a câmara de 3.ª pessoa pode
     atravessar as paredes da cabana; os NPCs não evitam a água funda nem a cabana de propósito (encostam-se
     e mudam de destino).
+
+- **v0.11.0 — mini-missões dos Animais** (etapa 3):
+  - **20 missões** (`Shared/Missions.cs`), cada uma ligada a um sítio do mapa e a grupos de espécies: beber
+    no lago, refrescar-se e pescar no riacho, pastar na erva alta, comer bagas, comer flores, coçar-se numa
+    árvore, esfregar a cabeça numa árvore jovem, dormir no local de descanso, marcar território num cepo,
+    escavar uma toca, cheirar cogumelos, rebolar na lama, banho de pó, uivar no rochedo, lamber o sal,
+    saltar e arranhar troncos caídos, derrubar um ramo seco e vigiar do miradouro.
+  - **5 por Animal e por ronda**, sorteadas pelo servidor (só da espécie e só as que existem no mapa) e
+    enviadas **só a esse jogador** (o Caçador e os outros não as recebem).
+  - **E** faz a missão quando o animal está no sítio certo (aparece "E — …"); **E** outra vez cancela;
+    **Tab** (manter) mostra a lista com a distância e a direção de cada sítio. Contador "Missões x/5".
+  - O **servidor valida** tudo: missão do jogador, ainda por fazer, uma de cada vez, no sítio certo (mesma
+    regra do cliente, com pequena folga para o atraso). Durante a ação o animal **fica parado** (o servidor
+    ignora o movimento) e vira-se para o alvo; no fim dá os pontos (**"Pontos por mini-missão"**, 20 por
+    omissão, 0–100, nas definições da sala). Cancelar, ser apanhado ou perder a ligação: sem pontos.
+  - **Todos veem a ação**: animação do modelo (comer, ataque, coice, salto, cabeça em baixo) mais uma pose
+    por código (deitar, rebolar, uivar de cabeça no ar, coçar-se a abanar, saltitar, olhar à volta) e
+    efeitos (terra, lama, pó, salpicos, folhas, ramo seco a cair).
+  - Protocolo 9 (a 0.11 não joga com a 0.10). Testes: 112 (8 novos: catálogo, todas as missões
+    alcançáveis em 20 mapas e 2 tamanhos de animal, longe não conta, missões privadas e só para Animais,
+    validação/parado/pontos/sem repetir, cancelar e apanhado sem pontos, 0 pontos, rede a sério com 2
+    clientes). Teste com 2 janelas: o Lobo automático cumpriu as 5 missões; o Caçador viu as ações.
+  - Limitações: os NPCs ainda não fazem estas ações, por isso um animal a fazer uma missão **pode
+    denunciar-se** ao Caçador (é o risco da missão); a animação de "saltar o tronco" é no lugar (não passa
+    para o outro lado); a câmara de 3.ª pessoa pode ficar atrás de um tronco durante a ação.
 
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.

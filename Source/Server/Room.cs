@@ -140,6 +140,7 @@ public sealed class Room
         m.DisconnectedAt = null;
         m.Info.Connected = true;
         SendNpcCatalog(id);
+        if (Phase == RoomPhase.Playing && IntermissionUntil == null) Match?.SendMissions(id);
         // Quem volta durante os resultados (ou depois do fim) também os vê.
         if (LastResult != null && (IntermissionUntil != null || Phase == RoomPhase.Lobby))
             Outbox.Add(new Outgoing(id, LastResult, true));
@@ -381,7 +382,8 @@ public sealed class Room
         foreach (var m in _members) m.Info.PlayingAs = Team.Spectator;
         foreach (var h in hunters) { h.Info.PlayingAs = Team.Hunter; Simulation.AddPlayer(h.Id, Role.Hunter); }
         foreach (var a in animals) { a.Info.PlayingAs = Team.Animal; Simulation.AddPlayer(a.Id, Role.Animal, a.Info.SpeciesId, a.Info.Variant); }
-        Match = new MatchRules(Simulation, seed, id => Get(id)?.DisconnectedAt != null);
+        Match = new MatchRules(Simulation, seed, id => Get(id)?.DisconnectedAt != null) { MatchId = MatchId };
+        Match.AssignMissions(seed);
         Round++;
         IntermissionUntil = null;
         Phase = RoomPhase.Playing;
@@ -469,8 +471,25 @@ public sealed class Room
         return null;
     }
 
-    public bool ApplyInput(int id, PlayerInput input) =>
-        Phase == RoomPhase.Playing && Simulation != null && IntermissionUntil == null && Get(id)?.DisconnectedAt == null && Simulation.ApplyInput(id, input);
+    public bool ApplyInput(int id, PlayerInput input)
+    {
+        if (Phase != RoomPhase.Playing || Simulation == null || IntermissionUntil != null || Get(id)?.DisconnectedAt != null) return false;
+        // Durante uma mini-missão o animal não se mexe (o servidor ignora o movimento pedido).
+        if (Match?.IsActing(id) == true) { input.Move = Godot.Vector2.Zero; input.Run = false; }
+        return Simulation.ApplyInput(id, input);
+    }
+
+    private bool InLiveRound(int id) => Phase == RoomPhase.Playing && IntermissionUntil == null && Match != null && Get(id)?.DisconnectedAt == null;
+
+    /// <summary>Animal pede para começar uma mini-missão; a recusa (motivo) vai só para ele.</summary>
+    public void StartMission(int id, int missionId)
+    {
+        if (!InLiveRound(id)) return;
+        string why = Match.StartMission(id, missionId, _now);
+        if (why != null) Outbox.Add(new Outgoing(id, new PacketWriter(Msg.MissionRejected).Str(why), true));
+    }
+
+    public void CancelMission(int id) { if (InLiveRound(id)) Match.CancelMission(id); }
 
     /// <summary>Disparo de um Caçador (o servidor decide o que foi atingido).</summary>
     public ShotResult? Shoot(int id, double viewTime, float yaw, float pitch) =>

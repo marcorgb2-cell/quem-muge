@@ -60,6 +60,8 @@ public sealed class MatchSettings
     public ScoringMode Scoring { get; set; } = ScoringMode.IntensidadeEProximidade;
     /// <summary>Distância máxima ao Caçador para o som de um Animal dar pontos, em metros.</summary>
     public float SoundDetectionRadius { get; set; } = 20f;
+    /// <summary>Pontos por cada mini-missão cumprida (0 = as missões não dão pontos).</summary>
+    public int MissionPoints { get; set; } = 20;
 
     // --- Sala ---
     public string RoomName { get; set; } = "Sala";
@@ -129,6 +131,7 @@ public sealed class MatchSettings
             Scoring = ScoringMode.IntensidadeEProximidade;
         }
         SoundDetectionRadius = ClampF(nameof(SoundDetectionRadius), SoundDetectionRadius, 2f, 200f);
+        MissionPoints = ClampI(nameof(MissionPoints), MissionPoints, 0, 100);
 
         string name = (RoomName ?? "").Trim();
         if (name.Length == 0) name = "Sala";

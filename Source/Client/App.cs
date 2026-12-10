@@ -433,8 +433,48 @@ public partial class App : Node
             else
             {
                 lp.ScriptedMove = Vector2.Zero;
-                if (game.TryShoot() && npcFirst) npcFirst = false;
+                if (mode != "olhar" && game.TryShoot() && npcFirst) npcFirst = false;
             }
+        }
+    }
+
+    /// <summary>
+    /// Animal automático (testes, <c>--qm-missoes</c>): vai ao sítio da missão pendente mais perto,
+    /// carrega em E e espera que acabe; se ficar preso, contorna e acaba por passar à seguinte.
+    /// </summary>
+    private async Task MissionLoop()
+    {
+        var rng = new Random(Client.PlayerId);
+        int current = -1;
+        double started = 0, stuckCheck = 0, detourUntil = 0;
+        float detourYaw = 0;
+        Vector2 lastPos = Vector2.Zero;
+        var skipped = new HashSet<int>();
+        while (IsInsideTree())
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            if (CurrentScreen is not NetworkGame game || game.Player is not LocalPlayer lp || Client.Me?.PlayingAs != Team.Animal) continue;
+            game.AutomationControlled = true;
+            double now = Time.GetTicksMsec() / 1000.0;
+            if (lp.Frozen) { lp.ScriptedMove = Vector2.Zero; continue; } // a meio da ação (ou à espera da resposta)
+            if (game.MissionHere() >= 0) { lp.ScriptedMove = Vector2.Zero; game.Interact(); await ToSignal(GetTree().CreateTimer(1.2), SceneTreeTimer.SignalName.Timeout); continue; }
+            var pos = lp.Mover.State.Position;
+            var pending = Client.Missions.Where(m => !m.done && !skipped.Contains(m.id)).Select(m => MissionCatalog.Get(m.id)).ToList();
+            if (pending.Count == 0) { lp.ScriptedMove = Vector2.Zero; if (skipped.Count > 0) skipped.Clear(); continue; }
+            var target = pending.Select(m => (m, p: MissionCatalog.Nearest(m, game.Map, pos))).Where(x => x.p != null)
+                                .OrderBy(x => x.p.Value.DistanceTo(pos)).FirstOrDefault();
+            if (target.m == null) continue;
+            if (target.m.Id != current) { current = target.m.Id; started = now; GD.Print($"[missao-auto] a caminho de: {target.m.Name} ({target.p.Value.DistanceTo(pos):0} m)"); }
+            if (now - started > 45) { skipped.Add(current); current = -1; continue; }
+            if (now >= stuckCheck)
+            {
+                if (pos.DistanceTo(lastPos) < 0.8f && now > detourUntil) { detourUntil = now + 1.4; detourYaw = (rng.Next(2) * 2 - 1) * 1.3f; }
+                lastPos = pos; stuckCheck = now + 2.0;
+            }
+            float yaw = Movement.YawOf((target.p.Value - pos).Normalized());
+            lp.Rig.Yaw = now < detourUntil ? yaw + detourYaw : yaw;
+            lp.ScriptedMove = new Vector2(0, 1);
+            lp.ScriptedRun = target.p.Value.DistanceTo(pos) > 6f;
         }
     }
 
@@ -549,6 +589,12 @@ public partial class App : Node
         if (state == "jogo" && _args.ContainsKey("calar-no-jogo") && Voice.Mic is SimulatedMicSource sim)
             sim.Mode = SimulatedMicSource.Pattern.Silence;
         if (state == "jogo" && _args.TryGetValue("cacar", out var huntMode)) _ = HuntLoop(huntMode);
+        if (state == "jogo" && _args.ContainsKey("missoes")) _ = MissionLoop();
+        if (state == "jogo" && CurrentScreen is NetworkGame ng)
+        {
+            ng.ForceMissionPanel = _args.ContainsKey("painel-missoes");
+            ng.ActionShown += a => AutomationOnState("acao");
+        }
         if (state == "jogo" && _args.TryGetValue("coco", out var every))
             _ = PoopLoop(float.TryParse(every, NumberStyles.Float, CultureInfo.InvariantCulture, out var e) ? Math.Max(0.5f, e) : 5f);
         if (state == "jogo" && _args.TryGetValue("medir-fps", out var fpsSec)) _ = MeasureFps(float.Parse(fpsSec == "" ? "10" : fpsSec, CultureInfo.InvariantCulture));
