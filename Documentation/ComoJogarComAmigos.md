@@ -5,7 +5,9 @@ ficar ligado durante a partida.
 
 ## 0. Instalar o jogo
 
-1. Recebem o ficheiro **QuemMuge.zip** (gerado com `Scripts\exportar.cmd`, fica em `Build\QuemMuge.zip`).
+1. Descarregam o **QuemMuge.zip** da versão mais recente:
+   <https://github.com/marcorgb2-cell/quem-muge/releases/latest>
+   (link direto: <https://github.com/marcorgb2-cell/quem-muge/releases/latest/download/QuemMuge.zip>).
 2. Descomprimem-no numa pasta qualquer (ex.: `C:\Jogos\QuemMuge`) e abrem **QuemMuge.exe**.
    Não é preciso instalar mais nada (o .NET vai dentro da pasta `data_QuemMuge_windows_x86_64`, que tem
    de ficar ao lado do .exe).

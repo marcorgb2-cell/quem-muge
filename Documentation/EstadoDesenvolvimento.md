@@ -232,6 +232,13 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 - Teste real: partida com amigos em PCs diferentes (Radmin VPN/Hamachi/rede local) e voz ao microfone.
   Corrigir o que aparecer nesse teste.
 
+## Publicação
+
+- Repositório público: <https://github.com/marcorgb2-cell/quem-muge> (branch `main`, tags de cada fase).
+- Os amigos descarregam em **Releases** (`/releases/latest`). Nova versão: subir a versão, correr
+  `Scripts\exportar.cmd`, `git push` com as tags e criar uma Release nova com o `Build\QuemMuge.zip`
+  (o zip tem >100 MB: nunca vai para o repositório, só como anexo da Release).
+
 ## Como testar
 
 - `Scripts\test.cmd` compila e corre os testes automáticos sem janela (`Scripts\test.cmd Filtro` corre só alguns).
