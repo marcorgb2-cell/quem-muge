@@ -153,6 +153,7 @@ public sealed class Room
     {
         _now = now;
         Audio.Update(now);
+        if (Phase == RoomPhase.Playing && now >= _nextDaySync) { _nextDaySync = now + 15; SendDayTime(0); }
         UpdateRounds(now);
         float grace = Phase == RoomPhase.Playing ? NetConfig.ReconnectGraceMatch : NetConfig.ReconnectGraceLobby;
         foreach (var m in _members.Where(m => m.DisconnectedAt != null && now - m.DisconnectedAt >= grace).ToList())
@@ -302,6 +303,10 @@ public sealed class Room
         }
         Round = 0;
         TotalScores.Clear();
+        _dayMode = Settings.TimeOfDay;
+        _dayMinutes = Settings.DayCycleMinutes;
+        _dayStart = _now;
+        _nextDaySync = 0;
         LastResult = null;
         _roundRng = new Random(seed);
         return BeginRound(seed, strict: true);
@@ -393,8 +398,26 @@ public sealed class Room
     }
 
     /// <summary>Lista dos NPCs (espécie/variante) para um jogador (ou 0 = todos).</summary>
+    // ---------- Hora do dia ----------
+
+    private TimeOfDay _dayMode = TimeOfDay.MeioDia;
+    private int _dayMinutes = 20;
+    private double _dayStart, _nextDaySync;
+    public TimeOfDay DayMode => _dayMode;
+    /// <summary>Segundos de ciclo desde o início da partida (continua nos intervalos entre rondas).</summary>
+    public double DayElapsed => Math.Max(0, _now - _dayStart);
+    public float DayHour => DayCycle.HourAt(_dayMode, _dayMinutes, DayElapsed);
+
+    /// <summary>Envia a hora do dia (0 = todos). Cada jogador avança-a sozinho; reenviada a cada 15 s.</summary>
+    private void SendDayTime(int to)
+    {
+        if (Phase != RoomPhase.Playing) return;
+        Outbox.Add(new Outgoing(to, new PacketWriter(Msg.DayTime).Byte((byte)_dayMode).Byte((byte)_dayMinutes).Float((float)DayElapsed), true));
+    }
+
     private void SendNpcCatalog(int to)
     {
+        SendDayTime(to);
         if (Match == null || Phase != RoomPhase.Playing) return;
         var w = new PacketWriter(Msg.NpcCatalog).Int(MatchId).Int(Match.Npcs.Count);
         foreach (var n in Match.Npcs) w.Str(n.SpeciesId).Byte((byte)n.Variant);

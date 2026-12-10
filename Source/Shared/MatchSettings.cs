@@ -68,6 +68,10 @@ public sealed class MatchSettings
     public int MagazineSize { get; set; } = 6;
     /// <summary>Segundos a recarregar dentro da zona da cabana.</summary>
     public int ReloadSec { get; set; } = 5;
+    /// <summary>Hora do dia (só o anfitrião escolhe; igual para todos).</summary>
+    public TimeOfDay TimeOfDay { get; set; } = TimeOfDay.Ciclo;
+    /// <summary>Minutos de um dia completo no ciclo automático.</summary>
+    public int DayCycleMinutes { get; set; } = 20;
 
     // --- Sala ---
     public string RoomName { get; set; } = "Sala";
@@ -140,6 +144,12 @@ public sealed class MatchSettings
         MissionPoints = ClampI(nameof(MissionPoints), MissionPoints, 0, 100);
         MagazineSize = ClampI(nameof(MagazineSize), MagazineSize, 1, 20);
         ReloadSec = ClampI(nameof(ReloadSec), ReloadSec, 1, 20);
+        if (!Enum.IsDefined(TimeOfDay))
+        {
+            fixes.Add($"{nameof(TimeOfDay)}: {TimeOfDay} → {TimeOfDay.Ciclo}");
+            TimeOfDay = TimeOfDay.Ciclo;
+        }
+        DayCycleMinutes = ClampI(nameof(DayCycleMinutes), DayCycleMinutes, 5, 60);
 
         string name = (RoomName ?? "").Trim();
         if (name.Length == 0) name = "Sala";

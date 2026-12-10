@@ -245,7 +245,7 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 ## Atualização "missões e mapa" (plano aprovado em 2026-12-10)
 
 Etapas: 1 análise ✅ · 2 cabana e mapa ✅ (v0.10.0) · 3 mini-missões ✅ (v0.11.0) · 4 munições, cão e rasteira ✅ (v0.12.0) ·
-5 iluminação e hora do dia · 6 testes finais. Temporizador sem alterações (420 s, −30 s, +30 s, máx. 600 s).
+5 iluminação e hora do dia ✅ (v0.13.0) · 6 testes finais. Temporizador sem alterações (420 s, −30 s, +30 s, máx. 600 s).
 Decisões: tudo feito por código (sem descargas); só os Caçadores entram na cabana; os Caçadores começam
 cada ronda na cabana; missões 20 pontos; carregador 6 balas, recarga 5 s; cão 12 m / 60 s / espera 90 s /
 marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 min.
@@ -326,6 +326,33 @@ marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 m
   - Limitações: com as janelas de teste escondidas o relógio do servidor atrasa-se um pouco face ao
     relógio real, e o contador da rasteira no Animal pode dizer "pronta" 1–2 s antes do servidor (o
     servidor recusa e avisa); o cão não se mexe nem persegue; as balas não se veem na espingarda.
+
+- **v0.13.0 — iluminação e hora do dia** (etapa 5):
+  - **Hora do dia** nas definições da sala (só o anfitrião, só no lobby): Manhã (8h30, luz suave e
+    neblina leve), Meio-dia (13h, sol alto e forte, sombras curtas), Fim de tarde (19h, luz dourada, sol
+    baixo e sombras longas, céu de pôr do sol), Noite (23h30, lua azulada, céu estrelado, mais nevoeiro)
+    e **Ciclo automático** (omissão): começa às 7h no início da partida e dá a volta completa em
+    "Duração do dia" minutos (20 por omissão, 5–60), continuando entre rondas. O dia dura mais do que a
+    noite (a noite é ~1/3 do ciclo). As mudanças são graduais (8 momentos-chave interpolados) e a troca
+    sol ↔ lua faz-se com a luz apagada no crepúsculo (sem saltos nas sombras).
+  - **Sincronização**: o servidor envia o modo e os segundos de ciclo no início e a cada 15 s (e a quem
+    volta a ligar-se); cada jogador avança a hora sozinho, por isso todos veem a mesma luz sem tráfego
+    extra. Indicador no ecrã: "Fim de tarde · 19:00" por baixo do tempo da ronda.
+  - **Iluminação** (`DayLighting`, `Shared/DayCycle.cs`): cor e força do sol/lua, céu, luz ambiente,
+    reflexos do céu, nevoeiro com perspetiva aérea e brilho do sol, neblina junto ao chão, exposição e
+    estrelas, tudo conforme a hora. Por qualidade: SSAO (sombreado de contacto) e brilho em Média e Alta,
+    SSIL (luz refletida) em Alta, sombras com bordas suaves; Baixa fica leve. De noite há um mínimo de
+    luz garantido (lua e luz ambiente azulada).
+  - Protocolo 11 (a 0.13 não joga com a 0.12). Testes: 125 (7 novos: aspeto de cada hora, dia inteiro
+    sem saltos e sempre com luz mínima, ciclo começa de manhã e passa pelas 4 fases, definições, só o
+    anfitrião escolhe e só no lobby, ciclo continua e é reenviado, rede a sério com a mesma hora nos 2
+    clientes). Teste com 2 janelas: a hora ficou igual nas duas a cada sincronização; capturas de noite e
+    fim de tarde numa partida.
+  - Desempenho (RTX 5060 Ti, 1600×900, 2 jogos abertos): Alta ~100 FPS, Média 129–156, Baixa ~214. Os
+    efeitos novos custam ~15% na Alta; a penumbra "real" das sombras foi retirada por custar mais 15%.
+  - Limitações: de noite, um animal parado à sombra das árvores fica escuro (vê-se a silhueta); as luzes
+    da cabana não mudam com a hora; o teste antigo de 10 jogadores em rede má falhou 1 vez em 4 por tempo
+    (passa sozinho; já era sensível à carga do PC).
 
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.

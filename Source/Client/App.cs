@@ -297,6 +297,18 @@ public partial class App : Node
         settings.RoomName = string.IsNullOrWhiteSpace(Profile.LastRoomName) ? $"Sala de {Profile.Name}" : Profile.LastRoomName;
         settings.IsPublic = _menu?.PublicCheck.ButtonPressed ?? true;
         if (_args.TryGetValue("sala", out var sala)) settings.RoomName = sala;
+        // Automação: --qm-hora-do-dia=manha|meiodia|fimdetarde|noite|ciclo[:minutos].
+        if (_args.TryGetValue("hora-do-dia", out var hd))
+        {
+            var parts = hd.Split(':');
+            settings.TimeOfDay = parts[0] switch
+            {
+                "manha" => TimeOfDay.Manha, "meiodia" => TimeOfDay.MeioDia, "fimdetarde" => TimeOfDay.FimDeTarde,
+                "noite" => TimeOfDay.Noite, _ => TimeOfDay.Ciclo,
+            };
+            if (parts.Length > 1 && int.TryParse(parts[1], out var mins)) settings.DayCycleMinutes = mins;
+            settings.Sanitize();
+        }
         _onConnected = () => Client.CreateRoom(settings, custom);
         _menu?.SetStatusSafe("A criar a sala…");
         Client.Connect("127.0.0.1", HostedServer.Port, Profile.Name);

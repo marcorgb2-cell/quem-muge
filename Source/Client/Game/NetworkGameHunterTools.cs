@@ -22,6 +22,7 @@ public partial class NetworkGame
     private ProgressBar _reloadBar;
     private Label _dogLabel;
     private Label _tripLabel;
+    private Label _dayLabel;
     private readonly Dictionary<int, DogVisual> _dogs = new();
     private double _tripReadyAt;
     private int _shotsSinceStatus;
@@ -30,6 +31,8 @@ public partial class NetworkGame
     public int TripsSeen { get; private set; }
     public int BarksHeard { get; private set; }
     public event Action<string> ToolEvent;
+    /// <summary>Luz do mapa (hora do dia).</summary>
+    public World.DayLighting Lighting { get; private set; }
 
     private bool IsHunter => Client.Me?.PlayingAs == Team.Hunter && Player != null;
 
@@ -43,6 +46,7 @@ public partial class NetworkGame
             Client.DogBarked += OnDogBark;
             Client.DogAlerted += OnDogAlert;
             Client.Tripped += OnTripped;
+            Client.DayTimeChanged += OnDayTime;
         }
         else
         {
@@ -52,6 +56,7 @@ public partial class NetworkGame
             Client.DogBarked -= OnDogBark;
             Client.DogAlerted -= OnDogAlert;
             Client.Tripped -= OnTripped;
+            Client.DayTimeChanged -= OnDayTime;
         }
     }
 
@@ -71,6 +76,12 @@ public partial class NetworkGame
         ui.AddChild(_dogLabel);
         _tripLabel = OutlinedLabel(new Vector2(16, 60));
         ui.AddChild(_tripLabel);
+        _dayLabel = OutlinedLabel(Vector2.Zero);
+        _dayLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _dayLabel.AddThemeFontSizeOverride("font_size", 15);
+        _dayLabel.AddThemeColorOverride("font_color", new Color(0.92f, 0.92f, 0.85f));
+        Place(_dayLabel, Control.LayoutPreset.CenterTop, -160, 82, 160, 102);
+        ui.AddChild(_dayLabel);
     }
 
     // ---------- Caçador: munições ----------
@@ -220,11 +231,20 @@ public partial class NetworkGame
         ToolEvent?.Invoke("rasteira");
     }
 
+    private void OnDayTime() => GD.Print($"[hora] {Client.DayMode} {Client.DayHour:0.000}h (ciclo {Client.DayElapsedNow:0.0} s)");
+
     // ---------- Ecrã ----------
 
     private void UpdateToolsUi()
     {
         if (_ammoLabel == null) return;
+        if (Client.HasDayTime)
+        {
+            float h = Client.DayHour;
+            int hh = (int)h, mm = (int)((h - hh) * 60);
+            _dayLabel.Text = $"{DayCycle.Name(h)} · {hh:00}:{mm:00}";
+        }
+        _dayLabel.Visible = Client.HasDayTime;
         bool hunter = IsHunter && !InIntermission;
         var s = Client.HunterStatus;
         _ammoLabel.Visible = hunter && s != null;

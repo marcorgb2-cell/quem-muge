@@ -124,6 +124,15 @@ public partial class GameClient : Node
     public event Action<int, bool> ActionEnded;
     public event Action<string> MissionRejected;
     public HunterStatusInfo HunterStatus { get; private set; }
+    /// <summary>Hora do dia vinda do servidor (modo, minutos do ciclo, segundos decorridos e quando chegou).</summary>
+    public TimeOfDay DayMode { get; private set; } = TimeOfDay.MeioDia;
+    public int DayMinutes { get; private set; } = 20;
+    private double _dayElapsed, _dayReceivedAt = double.NaN;
+    public bool HasDayTime => !double.IsNaN(_dayReceivedAt);
+    /// <summary>Segundos de ciclo agora (avança sozinho entre mensagens do servidor).</summary>
+    public double DayElapsedNow => HasDayTime ? _dayElapsed + (Now - _dayReceivedAt) : 0;
+    public float DayHour => DayCycle.HourAt(DayMode, DayMinutes, DayElapsedNow);
+    public event Action DayTimeChanged;
     public event Action HunterStatusChanged;
     public event Action<DogInfo> DogPlaced;
     public event Action<int> DogGone;
@@ -472,6 +481,18 @@ public partial class GameClient : Node
                 };
                 HunterStatusChanged?.Invoke();
                 break;
+            case Msg.DayTime:
+            {
+                byte mode = r.Byte(), minutes = r.Byte();
+                float elapsed = r.Float();
+                if (!Enum.IsDefined((TimeOfDay)mode) || !float.IsFinite(elapsed)) break;
+                DayMode = (TimeOfDay)mode;
+                DayMinutes = Math.Clamp((int)minutes, 5, 60);
+                _dayElapsed = Math.Max(0, elapsed);
+                _dayReceivedAt = Now;
+                DayTimeChanged?.Invoke();
+                break;
+            }
             case Msg.DogPlaced:
             {
                 var d = new DogInfo(r.Int(), r.Int(), r.Vec3(), r.Float(), r.Float());

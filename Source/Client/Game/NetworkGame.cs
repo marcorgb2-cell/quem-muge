@@ -65,7 +65,13 @@ public partial class NetworkGame : Node3D
         var room = Client.Room;
         _settings = MatchSettings.FromJson(room.SettingsJson);
         Map = new WorldMap(room.Seed);
-        AddChild(MapBuilder.Build(Map));
+        var mapRoot = MapBuilder.Build(Map);
+        AddChild(mapRoot);
+        // Hora do dia: a mesma para todos (vem do servidor e avança sozinha).
+        if (mapRoot.GetNodeOrNull<World.DayLighting>("HoraDoDia") is World.DayLighting day)
+            Lighting = day;
+        if (Lighting != null)
+            Lighting.HourSource = () => Client.HasDayTime ? Client.DayHour : DayCycle.NoonHour;
         _rig = new CameraRig { Name = "Camara" };
         AddChild(_rig);
         _rig.GroundHeight = Map.HeightAt;

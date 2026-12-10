@@ -10,7 +10,7 @@ namespace QuemMuge.Shared.Net;
 public static class NetConfig
 {
     /// <summary>Muda sempre que o formato das mensagens muda (clientes antigos são recusados).</summary>
-    public const int ProtocolVersion = 10; // 10: munições, cão de guarda e rasteira
+    public const int ProtocolVersion = 11; // 11: hora do dia
     /// <summary>Ids dos NPCs começam aqui (os jogadores têm ids pequenos).</summary>
     public const int NpcIdBase = 1_000_000;
     /// <summary>Porta UDP do jogo (ENet). Se estiver ocupada, o servidor tenta as seguintes.</summary>
@@ -106,6 +106,8 @@ public enum Msg : byte
     DogAlert,
     /// <summary>Rasteira: Caçador, Animal, segundos no chão.</summary>
     Tripped,
+    /// <summary>Hora do dia: modo (byte), minutos do ciclo (byte), segundos de ciclo decorridos (float).</summary>
+    DayTime,
 }
 
 /// <summary>Equipa de um membro da sala.</summary>

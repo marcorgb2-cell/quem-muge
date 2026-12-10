@@ -46,6 +46,8 @@ public partial class SettingsForm : VBoxContainer
         new("AmmoEnabled", "Munições limitadas (recarga na cabana)", "Jogabilidade"),
         new("MagazineSize", "Balas no carregador", "Jogabilidade", 1, 20, 1, ""),
         new("ReloadSec", "Tempo de recarga", "Jogabilidade", 1, 20, 1, "s"),
+        new("TimeOfDay", "Hora do dia", "Partida"),
+        new("DayCycleMinutes", "Duração do dia (ciclo automático)", "Partida", 5, 60, 1, "min"),
         new("RoomName", "Nome da sala", "Sala"),
         new("AccessCode", "Código de acesso", "Sala"),
         new("IsPublic", "Sala pública", "Sala"),
@@ -58,6 +60,15 @@ public partial class SettingsForm : VBoxContainer
         [ScoringMode.IntensidadeEProximidade] = "Intensidade e proximidade",
         [ScoringMode.SoProximidade] = "Só proximidade",
         [ScoringMode.SoIntensidade] = "Só intensidade",
+    };
+
+    private static readonly Dictionary<TimeOfDay, string> TimeNames = new()
+    {
+        [TimeOfDay.Manha] = "Manhã",
+        [TimeOfDay.MeioDia] = "Meio-dia",
+        [TimeOfDay.FimDeTarde] = "Fim de tarde",
+        [TimeOfDay.Noite] = "Noite",
+        [TimeOfDay.Ciclo] = "Ciclo automático (começa de manhã)",
     };
 
     /// <summary>O utilizador alterou um campo (já com o objeto atualizado).</summary>
@@ -129,6 +140,13 @@ public partial class SettingsForm : VBoxContainer
             ob.ItemSelected += i => Set(prop, (ScoringMode)ob.GetItemId((int)i));
             c = ob;
         }
+        else if (prop.PropertyType == typeof(TimeOfDay))
+        {
+            var ob = new OptionButton();
+            foreach (var (mode, name) in TimeNames) ob.AddItem(name, (int)mode);
+            ob.ItemSelected += i => Set(prop, (TimeOfDay)ob.GetItemId((int)i));
+            c = ob;
+        }
         else
         {
             var sb = new SpinBox { MinValue = f.Min, MaxValue = f.Max, Step = f.Step, CustomMinimumSize = new Vector2(140, 0) };
@@ -175,7 +193,7 @@ public partial class SettingsForm : VBoxContainer
             {
                 case CheckBox cb: cb.ButtonPressed = (bool)v; cb.Disabled = !editable; break;
                 case LineEdit le: if (!le.HasFocus()) le.Text = (string)v; le.Editable = editable; break;
-                case OptionButton ob: ob.Select(ob.GetItemIndex((int)(ScoringMode)v)); ob.Disabled = !editable; break;
+                case OptionButton ob: ob.Select(ob.GetItemIndex(Convert.ToInt32(v, CultureInfo.InvariantCulture))); ob.Disabled = !editable; break;
                 case SpinBox sb: sb.Value = Convert.ToDouble(v, CultureInfo.InvariantCulture); sb.Editable = editable; break;
             }
         }

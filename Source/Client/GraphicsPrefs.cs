@@ -106,6 +106,8 @@ public sealed class GraphicsPrefs
         if (tree == null) return;
         foreach (var n in tree.GetNodesInGroup(SunGroup))
             if (n is DirectionalLight3D sun) ConfigureSun(sun);
+        foreach (var n in tree.GetNodesInGroup(World.DayLighting.Group))
+            if (n is World.DayLighting d) d.ApplyQuality(this);
     }
 
     public void ConfigureSun(DirectionalLight3D sun)

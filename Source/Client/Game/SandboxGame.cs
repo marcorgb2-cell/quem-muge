@@ -47,7 +47,8 @@ public partial class SandboxGame : Node3D
 
         InputSetup.Ensure();
         Map = new WorldMap(Seed);
-        AddChild(MapBuilder.Build(Map));
+        var mapRoot = MapBuilder.Build(Map);
+        AddChild(mapRoot);
         _rig = new CameraRig { Name = "Camara" };
         AddChild(_rig);
         BuildUi();
@@ -73,6 +74,17 @@ public partial class SandboxGame : Node3D
         // --qm-acao=<estilo>: todos os animais do mostruário fazem essa ação (capturas das animações).
         if (_args.TryGetValue("acao", out var acao) && Enum.TryParse<ActionStyle>(acao, true, out var style))
             foreach (var a in _showcase.GetChildren().OfType<AnimalVisual>()) a.StartAction(style, 9999f);
+        // --qm-hora=<0–24> ou manha|meiodia|fimdetarde|noite: hora do dia fixa (capturas da iluminação).
+        if (_args.TryGetValue("hora", out var hora) && mapRoot.GetNodeOrNull<World.DayLighting>("HoraDoDia") is World.DayLighting light)
+        {
+            float h = hora switch
+            {
+                "manha" => DayCycle.MorningHour, "meiodia" => DayCycle.NoonHour,
+                "fimdetarde" => DayCycle.EveningHour, "noite" => DayCycle.NightHour,
+                _ => float.Parse(hora, System.Globalization.CultureInfo.InvariantCulture),
+            };
+            light.HourSource = () => h;
+        }
         if (_args.ContainsKey("porta-aberta"))
             foreach (var d in FindChildren("*", nameof(CabinDoor), true, false)) ((CabinDoor)d).ForceOpen = true;
         if (_args.TryGetValue("screenshot", out var shot)) _ = CaptureAndQuit(shot, int.Parse(_args.GetValueOrDefault("frames", "90")));

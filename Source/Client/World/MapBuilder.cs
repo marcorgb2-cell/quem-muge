@@ -317,39 +317,5 @@ void fragment() {
         return new Vector3(MathF.Max(sum.X, 0.01f), MathF.Max(sum.Y, 0.01f), MathF.Max(sum.Z, 0.01f));
     }
 
-    private static void AddEnvironment(Node3D root)
-    {
-        var sky = new ProceduralSkyMaterial
-        {
-            SkyTopColor = new Color(0.32f, 0.55f, 0.85f),
-            SkyHorizonColor = new Color(0.72f, 0.82f, 0.90f),
-            GroundHorizonColor = new Color(0.55f, 0.62f, 0.55f),
-            GroundBottomColor = new Color(0.25f, 0.32f, 0.22f),
-        };
-        var env = new Godot.Environment
-        {
-            BackgroundMode = Godot.Environment.BGMode.Sky,
-            Sky = new Sky { SkyMaterial = sky },
-            AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            AmbientLightEnergy = 0.6f,
-            TonemapMode = Godot.Environment.ToneMapper.Filmic,
-            FogEnabled = true,
-            FogLightColor = new Color(0.75f, 0.83f, 0.9f),
-            FogDensity = 0.0035f,
-            FogSkyAffect = 0.2f,
-        };
-        root.AddChild(new WorldEnvironment { Name = "Ambiente", Environment = env });
-        var sun = new DirectionalLight3D
-        {
-            Name = "Sol",
-            ShadowEnabled = true,
-            LightEnergy = 1.15f,
-            LightColor = new Color(1f, 0.96f, 0.88f),
-            DirectionalShadowMaxDistance = 70f,
-        };
-        sun.RotationDegrees = new Vector3(-52, -35, 0);
-        sun.AddToGroup(QuemMuge.Client.GraphicsPrefs.SunGroup);
-        QuemMuge.Client.GraphicsPrefs.Current.ConfigureSun(sun);
-        root.AddChild(sun);
-    }
+    private static void AddEnvironment(Node3D root) => DayLighting.Create(root, DayCycle.NoonHour);
 }
