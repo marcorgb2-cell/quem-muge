@@ -10,7 +10,7 @@ using QuemMuge.Shared.Net;
 namespace QuemMuge.Client.UI;
 
 /// <summary>
-/// Lobby da sala: informação da sala, jogadores (retrato, equipa, som gravado, ligação),
+/// Lobby da sala: informação da sala, jogadores (retrato, equipa, duração do som gravado, ligação),
 /// escolha de espécie (as já escolhidas ficam bloqueadas), gravação do som do animal com
 /// teste do microfone, configurações e controlos do anfitrião, e os resultados da última
 /// partida. Os botões de anfitrião só aparecem a quem o é — mas o servidor verifica sempre.
@@ -375,13 +375,7 @@ public partial class LobbyScreen : Control
         row.AddChild(info);
         if (!m.Connected) card.Modulate = new Color(1, 1, 1, 0.55f);
 
-        if (m.HasRecording && m.Id != _client.PlayerId)
-        {
-            int rid = m.Id;
-            var play = new Button { Text = "Ouvir", TooltipText = "Ouvir o som gravado por este jogador", SizeFlagsVertical = SizeFlags.ShrinkCenter };
-            play.Pressed += () => RecordingLibrary.Play(_voice.Recordings.Get(rid), this, null, 1f);
-            row.AddChild(play);
-        }
+        // O som gravado dos outros não se pode ouvir no lobby (só se ouve na partida, vindo dos NPCs).
         if (m.Id != _client.PlayerId)
         {
             float vol = _voice.Prefs.VolumeFor(m.Name);

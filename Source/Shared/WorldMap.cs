@@ -10,7 +10,10 @@ public enum DecorKind { Grass, TallGrass, Flowers, Bush, Fern, Clover, Pebble, M
 /// <summary>Obstáculo sólido: os jogadores e os NPCs não o atravessam.</summary>
 public readonly record struct Obstacle(ObstacleKind Kind, int Variant, Vector2 Position, float Radius, float Yaw, float Scale);
 
-/// <summary>Decoração sem colisão (erva, arbustos, flores…): os Animais podem esconder-se nela.</summary>
+/// <summary>
+/// Decoração (erva, arbustos, flores…). Só os arbustos são sólidos (ninguém fica escondido lá dentro);
+/// a erva alta e os fetos continuam a servir de esconderijo. Nada disto trava os tiros.
+/// </summary>
 public readonly record struct Decor(DecorKind Kind, int Variant, Vector2 Position, float Yaw, float Scale);
 
 /// <summary>
@@ -29,9 +32,14 @@ public sealed class WorldMap
     public int Seed { get; }
     public IReadOnlyList<Obstacle> Obstacles => _obstacles;
     public IReadOnlyList<Decor> Decor => _decor;
+    /// <summary>Raio de colisão de um arbusto por unidade de escala (o desenho tem ~0,8 m de raio por unidade).</summary>
+    public const float BushRadiusPerScale = 0.7f;
+    /// <summary>Tudo o que trava o movimento: obstáculos e arbustos (círculos).</summary>
+    public IReadOnlyList<(Vector2 Position, float Radius)> Solids => _solids;
 
     private readonly List<Obstacle> _obstacles = new();
     private readonly List<Decor> _decor = new();
+    private readonly List<(Vector2 Position, float Radius)> _solids = new();
     private readonly float[] _phase = new float[6];
 
     // Grelha espacial dos obstáculos para colisões rápidas.
@@ -85,7 +93,7 @@ public sealed class WorldMap
     {
         foreach (int i in Nearby(p, radius))
         {
-            var o = _obstacles[i];
+            var o = _solids[i];
             if (p.DistanceTo(o.Position) < o.Radius + radius) return false;
         }
         return true;
@@ -102,7 +110,7 @@ public sealed class WorldMap
             bool moved = false;
             foreach (int i in Nearby(p, radius))
             {
-                var o = _obstacles[i];
+                var o = _solids[i];
                 Vector2 d = p - o.Position;
                 float min = o.Radius + radius;
                 float dist = d.Length();
@@ -182,13 +190,7 @@ public sealed class WorldMap
             _obstacles.Add(new Obstacle(rng.NextDouble() < 0.5 ? ObstacleKind.Pine : ObstacleKind.Tree, rng.Next(5), p, 0.55f, Rand(0, MathF.Tau), Rand(1.0f, 1.5f)));
         }
 
-        for (int i = 0; i < _obstacles.Count; i++)
-        {
-            var o = _obstacles[i];
-            var key = ((int)MathF.Floor(o.Position.X / Cell), (int)MathF.Floor(o.Position.Y / Cell));
-            if (!_grid.TryGetValue(key, out var list)) _grid[key] = list = new List<int>();
-            list.Add(i);
-        }
+        foreach (var o in _obstacles) AddSolid(o.Position, o.Radius);
 
         // Decoração: muita erva, manchas de flores, arbustos (bons esconderijos).
         void AddDecor(DecorKind kind, int count, int variants, float minS, float maxS, Func<Vector2> where)
@@ -210,5 +212,17 @@ public sealed class WorldMap
         AddDecor(DecorKind.Fern, 160, 1, 0.8f, 1.4f, NearGrove);
         AddDecor(DecorKind.Mushroom, 60, 2, 0.8f, 1.3f, NearGrove);
         AddDecor(DecorKind.Pebble, 120, 5, 0.6f, 1.2f, () => RandPoint(PlayRadius));
+
+        // Arbustos sólidos (pedido do utilizador): ninguém fica escondido dentro deles.
+        foreach (var d in _decor)
+            if (d.Kind == DecorKind.Bush) AddSolid(d.Position, BushRadiusPerScale * d.Scale);
+    }
+
+    private void AddSolid(Vector2 p, float radius)
+    {
+        _solids.Add((p, radius));
+        var key = ((int)MathF.Floor(p.X / Cell), (int)MathF.Floor(p.Y / Cell));
+        if (!_grid.TryGetValue(key, out var list)) _grid[key] = list = new List<int>();
+        list.Add(_solids.Count - 1);
     }
 }

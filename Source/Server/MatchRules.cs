@@ -39,6 +39,8 @@ public sealed class MatchRules
     public const float HitboxScale = 1.15f;
     /// <summary>Segundos entre cocos do mesmo Animal.</summary>
     public const float PoopCooldown = 4f;
+    /// <summary>Intervalo (s) entre sons de NPCs de cada espécie: um NPC da manada faz o som gravado.</summary>
+    public const float NpcCallMin = 10f, NpcCallMax = 25f;
 
     public GameSimulation Sim { get; }
     public MatchSettings Settings { get; }
@@ -64,6 +66,9 @@ public sealed class MatchRules
     private readonly Dictionary<int, double> _lastPoop = new();
     private int _poopSeq;
     public int PoopsDropped { get; private set; }
+    /// <summary>Sons de NPCs enviados nesta ronda (testes).</summary>
+    public int NpcCalls { get; private set; }
+    private readonly Dictionary<string, double> _nextCall = new();
     private readonly Dictionary<int, NpcBrain> _awayBrains = new();
     private readonly Dictionary<int, (double start, float pts)> _scoreWindow = new();
     private readonly List<(double time, Dictionary<int, Vector2> pos)> _history = new();
@@ -165,8 +170,32 @@ public sealed class MatchRules
             }
             else _awayBrains.Remove(p.Id);
         }
+        NpcCallsTick(now);
         RecordHistory(now);
         CheckEnd();
+    }
+
+    /// <summary>
+    /// De vez em quando, um NPC ao acaso de cada espécie faz o som gravado pelo jogador dessa espécie
+    /// (o servidor escolhe para que todos o ouçam ao mesmo tempo e do mesmo NPC). Ajuda os Animais a
+    /// disfarçarem-se. Não conta para desafios nem pontos (só o microfone real conta).
+    /// </summary>
+    private void NpcCallsTick(double now)
+    {
+        foreach (var g in Npcs.GroupBy(n => n.SpeciesId))
+        {
+            if (!_nextCall.TryGetValue(g.Key, out var due))
+            {
+                _nextCall[g.Key] = now + 3 + _rng.NextDouble() * 9; // o primeiro som chega cedo
+                continue;
+            }
+            if (now < due) continue;
+            var list = g.ToList();
+            var npc = list[_rng.Next(list.Count)];
+            NpcCalls++;
+            Outbox.Add(new Outgoing(0, new PacketWriter(Msg.NpcCall).Int(npc.Id), true));
+            _nextCall[g.Key] = now + NpcCallMin + _rng.NextDouble() * (NpcCallMax - NpcCallMin);
+        }
     }
 
     private void CheckEnd()

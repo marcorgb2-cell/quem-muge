@@ -240,7 +240,7 @@ public static class Phase8ContentTests
     [Test]
     public static void Protocol_VersionBumpedForNewMessages()
     {
-        Assert.Equal(5, NetConfig.ProtocolVersion, "os jogos 0.7 não podem juntar-se a 0.8 (mensagens novas)");
+        Assert.True(NetConfig.ProtocolVersion >= 5, "os jogos 0.7 não podem juntar-se a 0.8 (mensagens novas)");
         var w = new PacketWriter(Msg.PoopDropped).Int(7).Int(2).Vec3(new Vector3(1, 2, 3)).Float(0.1f);
         var r = new PacketReader(w.ToArray());
         Assert.Equal(Msg.PoopDropped, r.Type);

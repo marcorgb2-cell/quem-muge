@@ -146,6 +146,20 @@ public partial class NetworkGame
         return true;
     }
 
+    /// <summary>Sons de NPCs tocados neste cliente (testes e registo).</summary>
+    public int NpcCallsPlayed { get; private set; }
+
+    /// <summary>O servidor escolheu um NPC para fazer o som gravado pelo jogador da sua espécie.</summary>
+    private void OnNpcCall(int npcId)
+    {
+        if (!_npcs.TryGetValue(npcId, out var npc)) return;
+        var rec = Voice.Recordings.ForSpecies(Client.Room, npc.Species?.Id);
+        if (rec == null) return; // o jogador dessa espécie ainda não gravou
+        NpcCallsPlayed++;
+        GD.Print($"[som-npc] {npc.Species?.Name} #{npcId - NetConfig.NpcIdBase} ({rec.Seconds:0.0} s)");
+        RecordingLibrary.Play(rec, npc, npc.GlobalPosition + Vector3.Up * npc.Height * 0.7f, _settings.NpcVolume, 60f);
+    }
+
     private void OnPoop(PoopInfo p)
     {
         double now = Time.GetTicksMsec() / 1000.0;

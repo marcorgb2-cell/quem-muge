@@ -18,7 +18,8 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   - Animal desligado é controlado como NPC enquanto não volta e fica isento de desafios;
   - o papel de Caçador roda em cada ronda;
   - quem entra a meio fica espectador até à ronda seguinte;
-  - sons de cobertura dos NPCs nos desafios: desligado por agora;
+  - sons de cobertura dos NPCs nos desafios: desligado por agora (mas, desde a v0.8.1, os NPCs fazem
+    o som gravado de vez em quando, a pedido do utilizador — não conta para desafios nem pontos);
   - jogadores Animais usam o mesmo modelo, animações e velocidades dos NPCs da sua espécie.
 
 ## Pendente do utilizador
@@ -214,6 +215,16 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   - Protocolo 5: a 0.8 não joga com a 0.7. Testes: 85 (7 novos). Desempenho Alta 134–144 FPS (2 jogos abertos).
   - Limitações: o macaco é de outro autor (estilo um pouco diferente) e as suas animações são mais simples; quem
     entra/reconecta a meio da ronda não vê os cocos antigos.
+
+- **v0.8.1 — pedidos do teste da 0.8.0** (2026-12-10):
+  - **Sons dos NPCs**: a cada 10–25 s, o servidor escolhe um NPC ao acaso de cada manada e ele faz o som
+    gravado pelo jogador dessa espécie (antes só faziam som ao levar um tiro). Todos ouvem o mesmo NPC ao
+    mesmo tempo; o primeiro som chega 3–12 s depois do início. Não conta para desafios nem pontos.
+  - **Arbustos sólidos**: ninguém (jogadores nem NPCs) entra nos arbustos; colisão de 0,7 m × escala (o
+    desenho tem ~0,8 m). A erva alta e os fetos continuam a servir de esconderijo e os tiros continuam a
+    atravessar os arbustos.
+  - **Lobby**: deixou de haver o botão "Ouvir" o som dos outros jogadores (cada um só ouve o seu).
+  - Protocolo 6: a 0.8.1 não joga com a 0.8.0. Testes: 89 (4 novos).
 
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.

@@ -77,6 +77,7 @@ public partial class NetworkGame : Node3D
         Client.HighlightsChanged += OnHighlightsChanged;
         Client.ShotFired += OnShot;
         Client.PoopDropped += OnPoop;
+        Client.NpcCalled += OnNpcCall;
         Client.RoundEnded += OnRoundEnded;
         if (IsSpectator) _rig.SetThirdPerson(1.5f);
 
@@ -101,6 +102,7 @@ public partial class NetworkGame : Node3D
         Client.ShotFired -= OnShot;
         Client.RoundEnded -= OnRoundEnded;
         Client.PoopDropped -= OnPoop;
+        Client.NpcCalled -= OnNpcCall;
         Voice.AnchorFor = null;
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }

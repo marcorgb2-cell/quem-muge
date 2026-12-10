@@ -96,6 +96,8 @@ public partial class GameClient : Node
     public event Action<ShotInfo> ShotFired;
     /// <summary>Um Animal deixou um coco (id, dono, posição, tamanho).</summary>
     public event Action<PoopInfo> PoopDropped;
+    /// <summary>Um NPC faz o som gravado (id do NPC).</summary>
+    public event Action<int> NpcCalled;
     public event Action<RoundResultInfo> RoundEnded;
     public event Action NpcCatalogChanged;
 
@@ -398,6 +400,9 @@ public partial class GameClient : Node
                 if (pos.IsFinite() && float.IsFinite(size)) PoopDropped?.Invoke(new PoopInfo(id, owner, pos, Math.Clamp(size, 0.03f, 0.4f)));
                 break;
             }
+            case Msg.NpcCall:
+                NpcCalled?.Invoke(r.Int());
+                break;
             case Msg.RoundResult:
             {
                 var res = new RoundResultInfo { Final = r.Bool(), Round = r.Int(), Rounds = r.Int(), Winner = (Winner)r.Byte(), Reason = r.Str(256) };
