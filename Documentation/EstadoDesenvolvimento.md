@@ -192,7 +192,7 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
     - Se os Animais saíssem todos, o motivo dizia "foram apanhados".
   - **Desempenho** (`--qm-medir-fps`, `--qm-qualidade`), RTX 5060 Ti, 1600×900, 2 jogos abertos ao mesmo tempo:
     Alta 92–128 FPS, Média 165–176, Baixa 258–266. Na primeira vez, placas integradas começam em Baixa.
-  - **Exportação** (`Scripts\exportar.cmd` → `Build\QuemMuge.zip`, ~75 MB): verifica erros e arranque do jogo exportado.
+  - **Exportação** (`Scripts\exportar.cmd` → `Build\QuemMuge.zip`, ~105 MB): verifica erros e arranque do jogo exportado.
     Testada descomprimida noutra pasta: partida de 3 rondas entre duas cópias, uma numa ligação má.
 
 ### Limitações conhecidas (fase 7)
