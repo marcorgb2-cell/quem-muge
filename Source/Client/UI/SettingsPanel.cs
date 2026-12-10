@@ -204,10 +204,18 @@ public partial class SettingsPanel : PanelContainer
         var q = new OptionButton();
         q.AddItem("Baixa (sem sombras)");
         q.AddItem("Média");
-        q.AddItem("Alta (sombras detalhadas, antisserrilhado)");
+        q.AddItem("Alta (sombras detalhadas, MSAA 4x)");
         q.Select((int)_gfx.Quality);
         q.ItemSelected += i => { _gfx.Quality = (GraphicsQuality)(int)i; ApplyGfx(); };
         col.AddChild(Field("Qualidade", q));
+        var aa = new OptionButton();
+        aa.AddItem("Desligado");
+        aa.AddItem("FXAA (leve, um pouco desfocado)");
+        aa.AddItem("SMAA (nítido; recomendado)");
+        aa.AddItem("TAA (mais suave, mas desfoca e deixa rasto)");
+        aa.Select((int)_gfx.AntiAliasing);
+        aa.ItemSelected += i => { _gfx.AntiAliasing = (AntiAliasMode)(int)i; ApplyGfx(); };
+        col.AddChild(Field("Antisserrilhado", aa));
         col.AddChild(Slider("Resolução 3D", 0.5, 1, 0.05, _gfx.RenderScale, v => _gfx.RenderScale = v, v => $"{v * 100:0}%", ApplyGfx));
         col.AddChild(Slider("Relva baixa e pedras", 0.25, 1, 0.05, _gfx.DecorDensity, v => _gfx.DecorDensity = v, v => $"{v * 100:0}%", ApplyGfx));
         col.AddChild(UiTheme.Hint("A relva baixa muda a partir da próxima ronda/mapa. A relva alta, arbustos e fetos " +

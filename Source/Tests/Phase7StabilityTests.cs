@@ -217,6 +217,46 @@ public static class Phase7StabilityTests
         Assert.Equal(GraphicsQuality.Alta, GraphicsPrefs.SuggestedQuality(RenderingDevice.DeviceType.DiscreteGpu), "placa dedicada");
     }
 
+    [Test]
+    public static void Graphics_AntiAliasingApplied()
+    {
+        var vp = TestRunner.Current.GetTree().Root;
+        var before = GraphicsPrefs.Current;
+        try
+        {
+            Assert.Equal(AntiAliasMode.Smaa, new GraphicsPrefs().AntiAliasing, "predefinição");
+            new GraphicsPrefs { Quality = GraphicsQuality.Alta, AntiAliasing = AntiAliasMode.Smaa }.Apply(vp);
+            Assert.Equal(Viewport.Msaa.Msaa4X, vp.Msaa3D);
+            Assert.Equal(Viewport.ScreenSpaceAAEnum.Smaa, vp.ScreenSpaceAA);
+            Assert.False(vp.UseTaa);
+            new GraphicsPrefs { Quality = GraphicsQuality.Baixa, AntiAliasing = AntiAliasMode.Taa }.Apply(vp);
+            Assert.Equal(Viewport.Msaa.Disabled, vp.Msaa3D);
+            Assert.True(vp.UseTaa);
+            var bad = new GraphicsPrefs { AntiAliasing = (AntiAliasMode)42 };
+            bad.Sanitize();
+            Assert.Equal(AntiAliasMode.Smaa, bad.AntiAliasing, "valor inválido corrigido");
+        }
+        finally { before.Apply(vp); vp.UseTaa = false; vp.ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled; vp.Msaa3D = Viewport.Msaa.Disabled; }
+    }
+
+    [Test]
+    public static void Textures_HaveMipmapsAndSmoothFoliage()
+    {
+        // Sem mipmaps a relva e as folhas cintilam ao longe.
+        foreach (var f in System.IO.Directory.GetFiles(ProjectSettings.GlobalizePath("res://Assets"), "*.png.import", System.IO.SearchOption.AllDirectories))
+            Assert.True(System.IO.File.ReadAllText(f).Contains("mipmaps/generate=true"), System.IO.Path.GetFileName(f) + " sem mipmaps");
+        var mesh = QuemMuge.Client.World.MapBuilder.LoadMergedMesh("CommonTree_1");
+        bool leaves = false;
+        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+            if (mesh.SurfaceGetMaterial(s) is BaseMaterial3D m && m.Transparency == BaseMaterial3D.TransparencyEnum.AlphaScissor)
+            {
+                leaves = true;
+                Assert.Equal(BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverageAndToOne, m.AlphaAntialiasingMode, "folhas suavizadas");
+                Assert.Equal(BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic, m.TextureFilter);
+            }
+        Assert.True(leaves, "a árvore tem folhas recortadas");
+    }
+
     // ---------- Reconexões ----------
 
     [Test]

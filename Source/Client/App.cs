@@ -379,6 +379,7 @@ public partial class App : Node
             else { _menu.CodeEdit.Text = code; JoinFromFields(); }
         }
         else if (_args.ContainsKey("entrar-lista")) _ = JoinFirstListed();
+        else if (_args.ContainsKey("papel")) SetScreen(new SandboxGame { Name = "Teste" }); // capturas do modo de teste
         if (_args.TryGetValue("sair-apos", out var s)) _ = QuitAfter(float.Parse(s, CultureInfo.InvariantCulture));
     }
 

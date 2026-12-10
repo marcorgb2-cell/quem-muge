@@ -6,7 +6,7 @@ config_version=5
 
 config/name="Quem Muge?"
 config/description="Jogo multiplayer 3D: Caçadores contra Animais escondidos entre NPCs."
-config/version="0.7.0"
+config/version="0.7.1"
 run/main_scene="res://Main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="QuemMuge"

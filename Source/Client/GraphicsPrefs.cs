@@ -5,6 +5,9 @@ namespace QuemMuge.Client;
 
 public enum GraphicsQuality { Baixa = 0, Media = 1, Alta = 2 }
 
+/// <summary>Suavização das bordas no ecrã (além do MSAA, que depende da qualidade).</summary>
+public enum AntiAliasMode { Desligado = 0, Fxaa = 1, Smaa = 2, Taa = 3 }
+
 /// <summary>
 /// Opções gráficas e de controlo pessoais (só neste PC; não mudam nada para os outros jogadores).
 /// <see cref="Current"/> é lido pela câmara (campo de visão, sensibilidade) e pelo mapa
@@ -33,6 +36,11 @@ public sealed class GraphicsPrefs
     public float MouseSensitivity { get; set; } = 1f;
     public bool InvertY { get; set; }
     public bool ShowFps { get; set; }
+    /// <summary>
+    /// Suavização no ecrã. SMAA por omissão: nítida e sem rasto (o TAA suaviza mais, mas desfoca e
+    /// deixa rasto atrás do que se mexe, o que atrapalha a procurar animais).
+    /// </summary>
+    public AntiAliasMode AntiAliasing { get; set; } = AntiAliasMode.Smaa;
 
     public static readonly int[] FpsOptions = { 0, 30, 60, 90, 120, 144, 240 };
 
@@ -47,6 +55,7 @@ public sealed class GraphicsPrefs
     public void Sanitize()
     {
         if (!Enum.IsDefined(Quality)) Quality = GraphicsQuality.Alta;
+        if (!Enum.IsDefined(AntiAliasing)) AntiAliasing = AntiAliasMode.Smaa;
         if (Array.IndexOf(FpsOptions, MaxFps) < 0) MaxFps = 0;
         RenderScale = Math.Clamp(float.IsFinite(RenderScale) ? RenderScale : 1f, 0.5f, 1f);
         DecorDensity = Math.Clamp(float.IsFinite(DecorDensity) ? DecorDensity : 1f, 0.25f, 1f);
@@ -74,7 +83,15 @@ public sealed class GraphicsPrefs
         if (root != null)
         {
             root.Scaling3DScale = RenderScale;
-            root.Msaa3D = Quality == GraphicsQuality.Alta ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled;
+            // MSAA suaviza as bordas dos modelos e, com "alpha to coverage", as folhas recortadas.
+            root.Msaa3D = Quality switch { GraphicsQuality.Alta => Viewport.Msaa.Msaa4X, GraphicsQuality.Media => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Disabled };
+            root.UseTaa = AntiAliasing == AntiAliasMode.Taa;
+            root.ScreenSpaceAA = AntiAliasing switch
+            {
+                AntiAliasMode.Fxaa => Viewport.ScreenSpaceAAEnum.Fxaa,
+                AntiAliasMode.Smaa => Viewport.ScreenSpaceAAEnum.Smaa,
+                _ => Viewport.ScreenSpaceAAEnum.Disabled,
+            };
             ApplyToSuns(root);
         }
         RenderingServer.DirectionalShadowAtlasSetSize(Quality == GraphicsQuality.Alta ? 4096 : 2048, true);

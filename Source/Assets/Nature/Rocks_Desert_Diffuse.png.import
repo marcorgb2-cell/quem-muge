@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://g24qb1fkrgyc"
-path="res://.godot/imported/Rocks_Desert_Diffuse.png-d7519b43ecf99ab27922ab952b8e6a4b.ctex"
+path.s3tc="res://.godot/imported/Rocks_Desert_Diffuse.png-d7519b43ecf99ab27922ab952b8e6a4b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Assets/Nature/Rocks_Desert_Diffuse.png"
-dest_files=["res://.godot/imported/Rocks_Desert_Diffuse.png-d7519b43ecf99ab27922ab952b8e6a4b.ctex"]
+dest_files=["res://.godot/imported/Rocks_Desert_Diffuse.png-d7519b43ecf99ab27922ab952b8e6a4b.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -23,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

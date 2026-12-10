@@ -94,6 +94,28 @@ public static class MapBuilder
     /// <summary>Junta as malhas de um glTF numa só (com a transformação de cada nó) para usar em MultiMesh.</summary>
     private static readonly Dictionary<string, Mesh> MeshCache = new();
 
+    private static readonly Dictionary<Material, Material> SmoothCache = new();
+
+    /// <summary>
+    /// Ao longe, folhas e relva recortadas (alpha scissor) ficam serrilhadas e a cintilar.
+    /// "Alpha to coverage" deixa o MSAA suavizar essas bordas; o filtro anisotrópico mantém as
+    /// texturas nítidas em ângulos rasantes (o chão e a relva vistos de longe).
+    /// </summary>
+    private static Material Smooth(Material mat)
+    {
+        if (mat is not BaseMaterial3D bm) return mat;
+        if (SmoothCache.TryGetValue(mat, out var done)) return done;
+        var m = (BaseMaterial3D)bm.Duplicate();
+        m.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+        if (m.Transparency == BaseMaterial3D.TransparencyEnum.AlphaScissor)
+        {
+            m.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverageAndToOne;
+            m.AlphaAntialiasingEdge = 0.3f;
+        }
+        SmoothCache[mat] = m;
+        return m;
+    }
+
     public static Mesh LoadMergedMesh(string modelName)
     {
         if (MeshCache.TryGetValue(modelName, out var cached)) return cached;
@@ -119,7 +141,7 @@ public static class MapBuilder
                     arrays[(int)Mesh.ArrayType.Normal] = normals;
                 }
                 merged.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-                var mat = mi.GetActiveMaterial(s);
+                var mat = Smooth(mi.GetActiveMaterial(s));
                 if (mat != null) merged.SurfaceSetMaterial(merged.GetSurfaceCount() - 1, mat);
             }
         }

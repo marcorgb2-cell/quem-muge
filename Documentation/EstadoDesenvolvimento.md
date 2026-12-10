@@ -195,6 +195,11 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   - **Exportação** (`Scripts\exportar.cmd` → `Build\QuemMuge.zip`, ~105 MB): verifica erros e arranque do jogo exportado.
     Testada descomprimida noutra pasta: partida de 3 rondas entre duas cópias, uma numa ligação má.
 
+- **v0.7.1 — serrilhado ao longe corrigido** (pedido no teste): as 20 texturas da natureza não tinham mipmaps
+  (cintilavam ao longe) e passam a ter, comprimidas na placa gráfica; folhas recortadas com "alpha to coverage" e
+  filtro anisotrópico; MSAA 4x (Alta) / 2x (Média); nova opção **Antisserrilhado** (Desligado, FXAA, SMAA por omissão,
+  TAA). Desempenho Alta: 92–128 → 156 FPS (2 jogos abertos). 2 testes novos (78).
+
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.
