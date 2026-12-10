@@ -10,7 +10,7 @@ namespace QuemMuge.Shared.Net;
 public static class NetConfig
 {
     /// <summary>Muda sempre que o formato das mensagens muda (clientes antigos são recusados).</summary>
-    public const int ProtocolVersion = 6;
+    public const int ProtocolVersion = 7;
     /// <summary>Ids dos NPCs começam aqui (os jogadores têm ids pequenos).</summary>
     public const int NpcIdBase = 1_000_000;
     /// <summary>Porta UDP do jogo (ENet). Se estiver ocupada, o servidor tenta as seguintes.</summary>

@@ -1,0 +1,9 @@
+Lirili Larila — modelo 3D para impressão "Lirili Larila" de Szymczakgame (remix), MakerWorld:
+https://makerworld.com/en/models/1373543
+Licença indicada na página: Creative Commons Public Domain (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+Baseado em: https://www.printables.com/model/1260701-lirili-larila (licença do original não verificada:
+o site bloqueia leitores automáticos; o utilizador escolheu usar este modelo a 2026-12-10).
+
+Descarregado a 2026-12-10. Simplificado (~5 mil triângulos), alinhado, pintado e com esqueleto
+gerados por Tools/Lirili/build_lirili.cmd; animações por código (Client/Actors/LiriliAnimations.cs).

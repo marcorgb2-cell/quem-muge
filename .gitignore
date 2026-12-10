@@ -7,7 +7,10 @@ Source/obj/
 *.user
 
 # Ferramentas e saídas (grandes ou geradas)
-/Tools/
+/Tools/*
+!/Tools/Lirili/
+/Tools/Lirili/3mf/
+/Tools/Lirili/malha.bin
 Builds/
 Backups/
 Downloads/

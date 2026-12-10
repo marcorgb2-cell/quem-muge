@@ -168,7 +168,7 @@ public static class Phase9FixesTests
     [Test]
     public static void Protocol_Version6()
     {
-        Assert.Equal(6, NetConfig.ProtocolVersion, "mensagem nova (NpcCall): a 0.8.0 não se junta à 0.8.1");
+        Assert.True(NetConfig.ProtocolVersion >= 6, "mensagem nova (NpcCall): a 0.8.0 não se junta à 0.8.1");
         var r = new PacketReader(new PacketWriter(Msg.NpcCall).Int(NetConfig.NpcIdBase + 3).ToArray());
         Assert.Equal(Msg.NpcCall, r.Type);
         Assert.Equal(NetConfig.NpcIdBase + 3, r.Int());

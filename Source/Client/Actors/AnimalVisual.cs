@@ -41,7 +41,11 @@ public partial class AnimalVisual : Node3D
         v.AddChild(v._model);
         v._player = v._model.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
         if (species.ProceduralAnimations && v._player != null)
-            MonkeyAnimations.Install(v._player, v._model.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().First());
+        {
+            var sk = v._model.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().First();
+            if (species.Id == "lirili") LiriliAnimations.Install(v._player, sk);
+            else MonkeyAnimations.Install(v._player, sk);
+        }
         if (species.ModelBox is { } box)
         {
             // A caixa "em repouso" de uma malha FBX com esqueleto não corresponde ao modelo: usa a medida.

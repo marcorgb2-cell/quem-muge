@@ -233,6 +233,15 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   servidor aceita um recomeço (número muito mais baixo). Compatível com a 0.8.1. Testes: 92 (3 novos,
   incl. 400 inícios simulados sem ninguém preso nos arbustos).
 
+- **v0.9.0 — Lirili Larila** (13.ª espécie, pedido do utilizador): modelo de impressão 3D do MakerWorld
+  (Szymczakgame, indicado como CC0; é um remix de um modelo do Printables cuja licença não foi possível
+  verificar — o utilizador escolheu usá-lo). `Tools/Lirili/build_lirili.cmd` converte o .3mf (700 mil
+  triângulos) e simplifica-o para ~5 mil, alinha-o, pinta-o (cabeça/tromba de elefante, corpo de cato,
+  sandálias) e cria o esqueleto (10 ossos) e os pesos; animações por código (`LiriliAnimations`, com a
+  base comum `ProceduralAnimation`, partilhada com o macaco). Protocolo 7 (a 0.8 não conhece a espécie).
+  Testes: 93. Limitação: anda em duas pernas a balançar à volta da pose do modelo (que está a meio de um
+  passo); as animações são simples.
+
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.

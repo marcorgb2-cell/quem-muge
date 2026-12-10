@@ -21,7 +21,7 @@ public static class Phase2Tests
     [Test]
     public static void Species_AllModelsLoadWithLocomotionAnimations()
     {
-        Assert.Equal(12, SpeciesCatalog.All.Count, "12 espécies (com o macaco)");
+        Assert.Equal(13, SpeciesCatalog.All.Count, "13 espécies (com o macaco e o Lirili Larila)");
         Assert.Equal(SpeciesCatalog.All.Count, SpeciesCatalog.All.Select(s => s.Id).Distinct().Count(), "ids únicos");
         foreach (var s in SpeciesCatalog.All)
             for (int v = 0; v < s.Models.Length; v++)
@@ -95,7 +95,7 @@ public static class Phase2Tests
     {
         var s = new MatchSettings { AvailableSpecies = new() { "lobo", "vaca" } };
         Assert.Equal("vaca,lobo", string.Join(",", SpeciesCatalog.Allowed(s).Select(x => x.Id)));
-        Assert.Equal(12, SpeciesCatalog.Allowed(MatchSettings.Defaults()).Count());
+        Assert.Equal(13, SpeciesCatalog.Allowed(MatchSettings.Defaults()).Count());
     }
 
     [Test]

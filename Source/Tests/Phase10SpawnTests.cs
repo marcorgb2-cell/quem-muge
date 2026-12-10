@@ -8,7 +8,7 @@ using QuemMuge.Shared.Net;
 
 namespace QuemMuge.Tests;
 
-/// <summary>v0.8.2: os Animais nunca nascem presos (bolsos fechados por arbustos e árvores).</summary>
+/// <summary>v0.8.2/0.9.0: os Animais nunca ficam presos no início da ronda; Lirili Larila.</summary>
 public static class Phase10SpawnTests
 {
     /// <summary>Tenta sair do sítio a andar em 16 direções; devolve a maior distância conseguida.</summary>
@@ -69,6 +69,30 @@ public static class Phase10SpawnTests
             Assert.False(room.Simulation.ApplyInput(2, new PlayerInput { Seq = 100, Dt = 1f / 60f }), "atrasado: ignorado");
         }
         finally { Room.IntermissionSec = oldGap; }
+    }
+
+    [Test]
+    public static void Lirili_IsAPlayableSpecies()
+    {
+        var s = SpeciesCatalog.Get("lirili");
+        Assert.True(s != null, "Lirili Larila no catálogo");
+        Assert.Equal("Lirili Larila", s.Name);
+        var v = QuemMuge.Client.Actors.AnimalVisual.Create(s);
+        var sk = v.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().First();
+        foreach (var bone in QuemMuge.Client.Actors.LiriliAnimations.UsedBones()) Assert.True(sk.FindBone(bone) >= 0, $"osso {bone}");
+        var mi = sk.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().First();
+        int tris = mi.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Index].AsInt32Array().Length / 3;
+        Assert.True(tris > 2000 && tris < 9000, $"malha leve ({tris} triângulos)");
+        Assert.True(mi.Skin != null && mi.Skin.GetBindCount() == sk.GetBoneCount(), "pesos ligados ao esqueleto");
+        var aabb = mi.GetAabb();
+        Assert.Near(s.Height, aabb.Size.Y * s.Scale, 0.05f, "altura no jogo");
+        Assert.True(aabb.Position.Y > -0.02f && aabb.Position.Y < 0.02f, "assente no chão");
+        var player = v.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().First();
+        foreach (var a in new[] { "Idle", "Walk", "Gallop", "Eating", "Idle_HitReact1", "Death" }) Assert.True(player.HasAnimation(a), "animação " + a);
+        var walk = player.GetAnimation("Walk");
+        int track = walk.FindTrack(new NodePath(player.GetNode(player.RootNode).GetPathTo(sk) + ":LegF"), Animation.TrackType.Rotation3D);
+        Assert.True(walk.RotationTrackInterpolate(track, 0.25).AngleTo(walk.RotationTrackInterpolate(track, 0.75)) > Mathf.DegToRad(20), "as pernas balançam");
+        v.Free();
     }
 
     [Test]

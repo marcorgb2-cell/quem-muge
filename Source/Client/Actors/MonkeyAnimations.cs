@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using static QuemMuge.Client.Actors.ProceduralAnimation;
 
 namespace QuemMuge.Client.Actors;
 
@@ -13,25 +14,6 @@ namespace QuemMuge.Client.Actors;
 /// </summary>
 public static class MonkeyAnimations
 {
-    /// <summary>Uma pose: rotação de cada osso (eixos do modelo) e deslocamento da anca.</summary>
-    private sealed class Pose
-    {
-        public readonly Dictionary<string, Quaternion> Rot = new();
-        public Vector3 Hip;
-
-        public Pose R(string bone, Vector3 axis, float degrees)
-        {
-            var q = new Quaternion(axis.Normalized(), Mathf.DegToRad(degrees));
-            Rot[bone] = Rot.TryGetValue(bone, out var old) ? q * old : q;
-            return this;
-        }
-
-        /// <summary>Inclinar para a frente (+) ou para trás (−) à volta do eixo X.</summary>
-        public Pose Pitch(string bone, float deg) => R(bone, Vector3.Right, deg);
-        public Pose Roll(string bone, float deg) => R(bone, Vector3.Back, deg);
-        public Pose Yaw(string bone, float deg) => R(bone, Vector3.Up, deg);
-    }
-
     private const string Root = "b_Root", Hip = "b_Hip";
     private const string LThigh = "b_Left_Leg01", LShin = "b_Left_Leg02", LFoot = "b_Left_Foot01";
     private const string RThigh = "b_Right_Leg01", RShin = "b_Right_Leg02", RFoot = "b_Right_Foot01";
@@ -41,9 +23,6 @@ public static class MonkeyAnimations
 
     /// <summary>Braços em baixo (o modelo vem com os braços abertos) — base de todas as poses.</summary>
     private static Pose Base() => new Pose().Roll(LArm, -38).Roll(RArm, 38).Pitch(LFore, -15).Pitch(RFore, -15);
-
-    private static float S(float p, float k = 1, float off = 0) => MathF.Sin(MathF.Tau * (p * k + off));
-    private static float C(float p, float k = 1, float off = 0) => MathF.Cos(MathF.Tau * (p * k + off));
 
     private static void TailSway(Pose pose, float amp, float p, float speed = 1)
     {
@@ -127,61 +106,16 @@ public static class MonkeyAnimations
     }
 
     /// <summary>Junta as animações ao AnimationPlayer do modelo (nomes iguais aos dos outros animais).</summary>
-    public static void Install(AnimationPlayer player, Skeleton3D skeleton)
-    {
-        var lib = player.HasAnimationLibrary("") ? player.GetAnimationLibrary("") : null;
-        if (lib == null) { lib = new AnimationLibrary(); player.AddAnimationLibrary("", lib); }
-        string path = player.GetNode(player.RootNode).GetPathTo(skeleton).ToString();
-        void Add(string name, float length, bool loop, Func<float, Pose> f, int keys)
+    public static void Install(AnimationPlayer player, Skeleton3D skeleton) =>
+        ProceduralAnimation.Install(player, skeleton, Hip, new ProceduralAnimation.Clip[]
         {
-            if (lib.HasAnimation(name)) lib.RemoveAnimation(name);
-            lib.AddAnimation(name, Build(skeleton, path, length, loop, f, keys));
-        }
-        Add("Idle", 3f, true, Idle, 24);
-        Add("Walk", 1f, true, Walk, 24);
-        Add("Gallop", 0.55f, true, Run, 20);
-        Add("Eating", 2f, true, Eat, 24);
-        Add("Idle_HitReact1", 0.6f, false, HitReact, 12);
-        Add("Death", 1f, false, Death, 16);
-    }
-
-    private static Animation Build(Skeleton3D sk, string path, float length, bool loop, Func<float, Pose> f, int keys)
-    {
-        var anim = new Animation { Length = length, LoopMode = loop ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None };
-        int n = sk.GetBoneCount();
-        var tracks = new int[n];
-        for (int b = 0; b < n; b++)
-        {
-            tracks[b] = anim.AddTrack(Animation.TrackType.Rotation3D);
-            anim.TrackSetPath(tracks[b], $"{path}:{sk.GetBoneName(b)}");
-        }
-        int hip = sk.FindBone(Hip);
-        int hipTrack = anim.AddTrack(Animation.TrackType.Position3D);
-        anim.TrackSetPath(hipTrack, $"{path}:{Hip}");
-        var hipParent = sk.GetBoneParent(hip) >= 0 ? sk.GetBoneGlobalRest(sk.GetBoneParent(hip)).Basis.Orthonormalized() : Basis.Identity;
-
-        int last = loop ? keys - 1 : keys; // em ciclo o último ponto é o primeiro
-        for (int k = 0; k <= last; k++)
-        {
-            float p = k / (float)keys;
-            float t = Math.Min(length, p * length);
-            var pose = f(Math.Min(p, 1f));
-            for (int b = 0; b < n; b++)
-            {
-                var rest = sk.GetBoneRest(b).Basis.GetRotationQuaternion();
-                var q = rest;
-                if (pose.Rot.TryGetValue(sk.GetBoneName(b), out var model))
-                {
-                    // Rotação nos eixos do modelo → rotação local do osso: G⁻¹·R·G (G = pose global em repouso).
-                    var g = sk.GetBoneGlobalRest(b).Basis.Orthonormalized().GetRotationQuaternion();
-                    q = rest * (g.Inverse() * model * g);
-                }
-                anim.RotationTrackInsertKey(tracks[b], t, q.Normalized());
-            }
-            anim.PositionTrackInsertKey(hipTrack, t, sk.GetBoneRest(hip).Origin + hipParent.Inverse() * pose.Hip);
-        }
-        return anim;
-    }
+            new("Idle", 3f, true, Idle, 24),
+            new("Walk", 1f, true, Walk, 24),
+            new("Gallop", 0.55f, true, Run, 20),
+            new("Eating", 2f, true, Eat, 24),
+            new("Idle_HitReact1", 0.6f, false, HitReact, 12),
+            new("Death", 1f, false, Death, 16),
+        });
 
     /// <summary>Ossos usados (os testes confirmam que existem no modelo).</summary>
     public static IEnumerable<string> UsedBones() =>

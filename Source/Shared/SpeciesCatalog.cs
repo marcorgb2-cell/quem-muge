@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace QuemMuge.Shared;
 
-/// <summary>Uma espécie jogável (e de NPCs). Os modelos vêm do pack CC0 da Quaternius (o macaco, de tomk no OpenGameArt, CC0).</summary>
+/// <summary>Uma espécie jogável (e de NPCs). Os modelos vêm do pack CC0 da Quaternius (o macaco, de tomk no OpenGameArt, CC0; o Lirili Larila, de Szymczakgame no MakerWorld, CC0).</summary>
 public sealed class SpeciesInfo
 {
     /// <summary>Id estável usado na rede e nas configurações da sala.</summary>
@@ -47,6 +47,9 @@ public static class SpeciesCatalog
         new() { Id = "lobo",    Name = "Lobo",    Models = new[] { "Wolf" },                  Height = 0.95f, ModelHeight = 2.68f, Radius = 0.35f },
         new() { Id = "macaco",  Name = "Macaco",  Models = new[] { "Monkey/monkey.FBX" },     Height = 1.05f, ModelHeight = 4.47f, Radius = 0.32f,
                 ProceduralAnimations = true, ModelBox = (-1.1f, 0f, -1.4f, 2.2f, 4.47f, 2.6f) },
+        // Lirili Larila: modelo de impressão 3D (MakerWorld 1373543, CC0) preparado por Tools/Lirili.
+        new() { Id = "lirili",  Name = "Lirili Larila", Models = new[] { "Lirili/lirili.tscn" }, Height = 1.60f, ModelHeight = 1.33f, Radius = 0.50f,
+                ProceduralAnimations = true },
     };
 
     private static readonly Dictionary<string, SpeciesInfo> ById = All.ToDictionary(s => s.Id);
