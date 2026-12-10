@@ -11,11 +11,13 @@ public static class AudioBuses
     public const string Voice = "Voz";
     public const string Effects = "Efeitos";
     public const string Mic = "Microfone";
+    public const string Ambient = "Ambiente";
 
     public static void Ensure()
     {
         Add(Voice);
         Add(Effects);
+        Add(Ambient);
         if (AudioServer.GetBusIndex(Mic) < 0)
         {
             int i = Add(Mic);
@@ -41,6 +43,7 @@ public static class AudioBuses
         Ensure();
         AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(Voice), Mathf.LinearToDb(Mathf.Max(p.VoiceVolume, 0.0001f)));
         AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(Effects), Mathf.LinearToDb(Mathf.Max(p.EffectsVolume, 0.0001f)));
+        AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex(Ambient), Mathf.LinearToDb(Mathf.Max(p.AmbientVolume, 0.0001f)));
     }
 
     public static AudioEffectCapture Capture =>

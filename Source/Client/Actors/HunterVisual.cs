@@ -1,57 +1,112 @@
+using System;
+using System.Linq;
 using Godot;
 using QuemMuge.Shared;
 
 namespace QuemMuge.Client.Actors;
 
 /// <summary>
-/// Aspeto do Caçador visto pelos outros: figura simples feita de formas (corpo, cabeça,
-/// chapéu de caçador e espingarda). Não há modelo humano nos packs aprovados; um modelo
-/// melhor pode ser trocado aqui sem mexer no resto do jogo.
+/// Aspeto do Caçador visto pelos outros: o "Adventurer" da Quaternius (Ultimate Modular Men,
+/// CC0), com animações de parado com arma, andar, correr e disparar. A espingarda é feita de
+/// formas simples e fica presa ao pulso direito (o pack não traz armas).
 /// </summary>
 public partial class HunterVisual : Node3D
 {
-    private Node3D _body;
-    private float _walkPhase;
+    public const string ModelPath = "res://Assets/Characters/Adventurer.glb";
+    public const float Height = 1.85f;
+    private const float ModelHeight = 1.83f;
+    private const string Prefix = "CharacterArmature|";
+    public const string IdleAnim = Prefix + "Idle_Gun";
+    public const string WalkAnim = Prefix + "Walk";
+    public const string RunAnim = Prefix + "Run_Shoot";
+    public const string ShootAnim = Prefix + "Idle_Gun_Shoot";
+    private const string AimPose = Prefix + "Idle_Gun_Pointing";
+    /// <summary>Velocidades (m/s) a que andar e correr parecem naturais neste modelo.</summary>
+    private const float WalkNatural = 1.45f, RunNatural = 4.2f;
 
-    public static HunterVisual Create()
+    private Node3D _model;
+    private AnimationPlayer _player;
+    private Skeleton3D _skeleton;
+    private Node3D _rifle;
+    private double _shootUntil;
+    public string CurrentAnimation => _player?.CurrentAnimation ?? "";
+    /// <summary>A espingarda (presa ao pulso direito).</summary>
+    public Node3D Rifle => _rifle;
+
+    public static HunterVisual Create() => new HunterVisual { Name = "Cacador" }.Build();
+
+    /// <summary>Carrega o modelo (público para as ferramentas de captura em GDScript).</summary>
+    public HunterVisual Build()
     {
-        var v = new HunterVisual { Name = "Cacador" };
-        v._body = new Node3D { Name = "Corpo" };
-        v.AddChild(v._body);
-
-        var coat = Mat(new Color(0.42f, 0.33f, 0.20f));
-        var pants = Mat(new Color(0.22f, 0.25f, 0.18f));
-        var skin = Mat(new Color(0.93f, 0.76f, 0.62f));
-        var hat = Mat(new Color(0.30f, 0.42f, 0.22f));
-        var metal = Mat(new Color(0.15f, 0.15f, 0.16f));
-        var wood = Mat(new Color(0.45f, 0.27f, 0.12f));
-
-        Add(v._body, new CapsuleMesh { Radius = 0.13f, Height = 0.85f }, pants, new Vector3(-0.12f, 0.42f, 0));
-        Add(v._body, new CapsuleMesh { Radius = 0.13f, Height = 0.85f }, pants, new Vector3(0.12f, 0.42f, 0));
-        Add(v._body, new CapsuleMesh { Radius = 0.27f, Height = 0.8f }, coat, new Vector3(0, 1.15f, 0));
-        Add(v._body, new SphereMesh { Radius = 0.16f, Height = 0.32f }, skin, new Vector3(0, 1.66f, 0));
-        Add(v._body, new CylinderMesh { TopRadius = 0.3f, BottomRadius = 0.3f, Height = 0.03f }, hat, new Vector3(0, 1.76f, 0));
-        Add(v._body, new CylinderMesh { TopRadius = 0.15f, BottomRadius = 0.17f, Height = 0.16f }, hat, new Vector3(0, 1.84f, 0));
-        Add(v._body, new CapsuleMesh { Radius = 0.08f, Height = 0.7f }, coat, new Vector3(-0.32f, 1.15f, -0.1f), new Vector3(-30, 0, 0));
-        Add(v._body, new CapsuleMesh { Radius = 0.08f, Height = 0.7f }, coat, new Vector3(0.32f, 1.15f, -0.1f), new Vector3(-30, 0, 0));
-        // Espingarda segura à frente.
-        Add(v._body, new BoxMesh { Size = new Vector3(0.06f, 0.08f, 0.45f) }, wood, new Vector3(0.12f, 1.12f, -0.30f));
-        Add(v._body, new CylinderMesh { TopRadius = 0.022f, BottomRadius = 0.022f, Height = 0.6f }, metal, new Vector3(0.12f, 1.16f, -0.75f), new Vector3(90, 0, 0));
+        var v = this;
+        v._model = GD.Load<PackedScene>(ModelPath).Instantiate<Node3D>();
+        v._model.Scale = Vector3.One * (Height / ModelHeight);
+        // O modelo olha para +Z; no Godot a frente é −Z.
+        v._model.RotationDegrees = new Vector3(0, 180, 0);
+        v.AddChild(v._model);
+        v._player = v._model.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().First();
+        v._skeleton = v._model.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().First();
+        foreach (var a in new[] { IdleAnim, WalkAnim, RunAnim })
+            v._player.GetAnimation(a).LoopMode = Animation.LoopModeEnum.Linear;
+        foreach (var mi in v._model.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            mi.CustomAabb = new Aabb(-Vector3.One * 0.025f, Vector3.One * 0.05f); // malhas em escala 1/100: caixa de ±2,5 m para não serem cortadas ao animar
         return v;
     }
 
-    /// <summary>Balanço simples ao andar (o corpo sobe e desce com o passo).</summary>
-    public void UpdateLocomotion(float speed, float dt)
+    public override void _Ready()
     {
-        _walkPhase += speed * dt * 2.4f;
-        _body.Position = new Vector3(0, speed > 0.1f ? Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.05f : 0f, 0);
+        if (_rifle == null) AttachRifle();
+        _player.Play(IdleAnim);
     }
 
-    private static StandardMaterial3D Mat(Color c) => new() { AlbedoColor = c, Roughness = 0.85f };
-
-    private static void Add(Node3D parent, Mesh mesh, Material mat, Vector3 pos, Vector3 rotDeg = default)
+    /// <summary>
+    /// Prende a espingarda ao pulso direito. A posição na mão é calculada na pose "a apontar":
+    /// nessa pose o cano fica para a frente, à altura da mão; nas outras poses segue o pulso.
+    /// </summary>
+    private void AttachRifle()
     {
-        parent.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Position = pos, RotationDegrees = rotDeg });
+        int wrist = _skeleton.FindBone("Wrist.R");
+        _player.Play(AimPose);
+        _player.Seek(0.3, true);
+        // Do esqueleto até à raiz do modelo (o glTF tem um nó com escala 100 e rotação).
+        Transform3D s = Transform3D.Identity;
+        for (Node n = _skeleton; n != null && n != _model; n = n.GetParent()) if (n is Node3D q) s = q.Transform * s;
+        var hand = s * _skeleton.GetBoneGlobalPose(wrist);
+        // Cano para a frente (+Z do modelo), ligeiramente acima e à frente da mão.
+        var desired = new Transform3D(new Basis(Vector3.Up, Mathf.Pi), hand.Origin + new Vector3(0, 0.04f, 0.06f));
+        var attach = new BoneAttachment3D { Name = "MaoDireita", BoneName = "Wrist.R" };
+        _skeleton.AddChild(attach);
+        _rifle = new Node3D { Name = "Espingarda", Transform = hand.AffineInverse() * desired };
+        attach.AddChild(_rifle);
+        var wood = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.27f, 0.12f), Roughness = 0.8f };
+        var metal = new StandardMaterial3D { AlbedoColor = new Color(0.15f, 0.15f, 0.16f), Metallic = 0.6f, Roughness = 0.4f };
+        // Coronha atrás da mão, cano à frente (frente da arma = −Z do nó da arma).
+        _rifle.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.05f, 0.08f, 0.42f) }, MaterialOverride = wood, Position = new Vector3(0, -0.01f, 0.12f) });
+        _rifle.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.018f, BottomRadius = 0.018f, Height = 0.55f }, MaterialOverride = metal, Position = new Vector3(0, 0.02f, -0.33f), RotationDegrees = new Vector3(90, 0, 0) });
+    }
+
+    /// <summary>Escolhe a animação pela velocidade (m/s) e acerta o ritmo das pernas.</summary>
+    public void UpdateLocomotion(float speed, float runSpeed)
+    {
+        if (_player == null) return;
+        double now = Time.GetTicksMsec() / 1000.0;
+        if (now < _shootUntil) return;
+        string anim; float scale;
+        if (speed < 0.15f) { anim = IdleAnim; scale = 1f; }
+        else if (speed < runSpeed * AnimalVisual.GallopThreshold) { anim = WalkAnim; scale = Math.Clamp(speed / WalkNatural, 0.5f, 2.2f); }
+        else { anim = RunAnim; scale = Math.Clamp(speed / RunNatural, 0.6f, 1.8f); }
+        _player.SpeedScale = scale;
+        if (_player.CurrentAnimation != anim) _player.Play(anim, 0.2);
+    }
+
+    /// <summary>Animação de disparo (visto pelos outros jogadores).</summary>
+    public void Shoot()
+    {
+        if (_player == null) return;
+        _player.SpeedScale = 1f;
+        _player.Play(ShootAnim, 0.05);
+        _player.Seek(0, true);
+        _shootUntil = Time.GetTicksMsec() / 1000.0 + _player.GetAnimation(ShootAnim).Length;
     }
 
     public static float EyeHeight => MoverParams.HunterEyeHeight;

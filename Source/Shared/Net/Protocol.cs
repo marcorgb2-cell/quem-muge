@@ -10,7 +10,7 @@ namespace QuemMuge.Shared.Net;
 public static class NetConfig
 {
     /// <summary>Muda sempre que o formato das mensagens muda (clientes antigos são recusados).</summary>
-    public const int ProtocolVersion = 4;
+    public const int ProtocolVersion = 5;
     /// <summary>Ids dos NPCs começam aqui (os jogadores têm ids pequenos).</summary>
     public const int NpcIdBase = 1_000_000;
     /// <summary>Porta UDP do jogo (ENet). Se estiver ocupada, o servidor tenta as seguintes.</summary>
@@ -57,6 +57,8 @@ public enum Msg : byte
     SpectateTarget,
     /// <summary>Caçador dispara (instante do que via, direção).</summary>
     Shoot,
+    /// <summary>Animal deixa um coco (tecla C; só por diversão).</summary>
+    Poop,
     // Servidor → cliente
     Welcome = 64, Error, RoomList, RoomState, Kicked, Snapshot, RoomClosed,
     /// <summary>Voz de outro jogador, já filtrada por proximidade.</summary>
@@ -76,6 +78,8 @@ public enum Msg : byte
     ShotFired,
     /// <summary>Fim de uma ronda (ou da partida): vencedor e pontuações.</summary>
     RoundResult,
+    /// <summary>Um coco no chão: id, de quem, posição e tamanho.</summary>
+    PoopDropped,
 }
 
 /// <summary>Equipa de um membro da sala.</summary>

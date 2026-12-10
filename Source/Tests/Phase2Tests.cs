@@ -21,7 +21,7 @@ public static class Phase2Tests
     [Test]
     public static void Species_AllModelsLoadWithLocomotionAnimations()
     {
-        Assert.Equal(11, SpeciesCatalog.All.Count, "11 espécies");
+        Assert.Equal(12, SpeciesCatalog.All.Count, "12 espécies (com o macaco)");
         Assert.Equal(SpeciesCatalog.All.Count, SpeciesCatalog.All.Select(s => s.Id).Distinct().Count(), "ids únicos");
         foreach (var s in SpeciesCatalog.All)
             for (int v = 0; v < s.Models.Length; v++)
@@ -44,7 +44,8 @@ public static class Phase2Tests
             {
                 Transform3D t = Transform3D.Identity;
                 for (Node n = mi; n != null && n != a; n = n.GetParent()) if (n is Node3D q) t = q.Transform * t;
-                var b = t * mi.GetAabb();
+                // Malhas FBX com esqueleto: a caixa "em repouso" do ficheiro não serve; calcula a pose real.
+                var b = s.ModelBox != null ? SkinnedRestBox(mi, a) : t * mi.GetAabb();
                 box = first ? b : box.Merge(b); first = false;
             }
             Assert.Near(s.Height, box.Size.Y, 0.08f, $"{s.Id}: altura");
@@ -53,12 +54,48 @@ public static class Phase2Tests
         }
     }
 
+    /// <summary>
+    /// Caixa da malha na pose de repouso do esqueleto, calculada no CPU como a placa gráfica faz:
+    /// cada vértice = Σ peso × (pose do osso × pose de ligação) × vértice. Resultado nas coordenadas de <paramref name="root"/>.
+    /// </summary>
+    public static Aabb SkinnedRestBox(MeshInstance3D mi, Node3D root)
+    {
+        var sk = mi.GetNode<Skeleton3D>(mi.Skeleton);
+        Transform3D toRoot = Transform3D.Identity;
+        for (Node n = sk; n != null && n != root; n = n.GetParent()) if (n is Node3D q) toRoot = q.Transform * toRoot;
+        var skin = mi.Skin;
+        var mats = new Transform3D[skin.GetBindCount()];
+        for (int b = 0; b < mats.Length; b++)
+        {
+            int bone = skin.GetBindBone(b);
+            if (bone < 0) bone = sk.FindBone(skin.GetBindName(b));
+            mats[b] = sk.GetBoneGlobalRest(bone) * skin.GetBindPose(b);
+        }
+        Aabb? box = null;
+        for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+        {
+            var arr = mi.Mesh.SurfaceGetArrays(s);
+            var verts = (Vector3[])arr[(int)Mesh.ArrayType.Vertex];
+            var bones = (int[])arr[(int)Mesh.ArrayType.Bones];
+            var weights = (float[])arr[(int)Mesh.ArrayType.Weights];
+            int per = bones.Length / verts.Length;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Vector3 p = Vector3.Zero;
+                for (int k = 0; k < per; k++) p += weights[i * per + k] * (mats[bones[i * per + k]] * verts[i]);
+                p = toRoot * p;
+                box = box == null ? new Aabb(p, Vector3.Zero) : box.Value.Expand(p);
+            }
+        }
+        return box ?? default;
+    }
+
     [Test]
     public static void Species_AllowedFollowsRoomSettings()
     {
         var s = new MatchSettings { AvailableSpecies = new() { "lobo", "vaca" } };
         Assert.Equal("vaca,lobo", string.Join(",", SpeciesCatalog.Allowed(s).Select(x => x.Id)));
-        Assert.Equal(11, SpeciesCatalog.Allowed(MatchSettings.Defaults()).Count());
+        Assert.Equal(12, SpeciesCatalog.Allowed(MatchSettings.Defaults()).Count());
     }
 
     [Test]

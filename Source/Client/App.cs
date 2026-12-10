@@ -28,7 +28,8 @@ namespace QuemMuge.Client;
 /// --qm-calar-no-jogo (microfone simulado fica em silêncio na partida), --qm-captura-apos=&lt;s&gt;, --qm-mudo,
 /// --qm-abrir-som (abre as definições de som no lobby), --qm-cacar[=npc] (Caçador automático),
 /// --qm-captura-em=menu|resultados|final (menu, fim de ronda, lobby depois da partida),
-/// --qm-abrir-som[=som|jogadores|graficos|controlos] (abre as definições nesse separador).
+/// --qm-abrir-som[=som|jogadores|graficos|controlos] (abre as definições nesse separador),
+/// --qm-coco=&lt;s&gt; (Animal deixa um coco de N em N segundos), --qm-papel=... (abre o modo de teste).
 /// </summary>
 public partial class App : Node
 {
@@ -94,6 +95,7 @@ public partial class App : Node
         Voice = new VoiceChat { Name = "Voz", Client = Client };
         AddChild(Voice);
         Voice.ApplyPrefs(Profile.Audio);
+        AddChild(new AmbientSound { Name = "SomAmbiente" });
         if (_args.ContainsKey("mudo")) AudioServer.SetBusMute(0, true);
         if (_args.Count > 0) Client.ErrorReceived += msg => GD.Print("[erro do servidor] " + msg);
         Client.RoundEnded += r =>
@@ -102,6 +104,7 @@ public partial class App : Node
             AutomationOnState("resultados");
         };
         Client.ShotFired += s => { if (_args.Count > 0) GD.Print($"[tiro] {s.Kind} alvo={s.TargetId}"); };
+        Client.PoopDropped += p => { if (_args.Count > 0) GD.Print($"[coco] #{p.Id} de {p.OwnerId} em ({p.Position.X:0.0}, {p.Position.Z:0.0})"); };
         Voice.RecordingFinished += err => { if (_args.Count > 0 && err != null) GD.Print("[gravação] " + err); };
         _browser = new LanBrowser();
         ShowMenu("");
@@ -394,6 +397,20 @@ public partial class App : Node
         }
     }
 
+    /// <summary>Animal automático (testes): deixa um coco de <paramref name="every"/> em <paramref name="every"/> segundos.</summary>
+    private async Task PoopLoop(float every)
+    {
+        double next = 0;
+        while (IsInsideTree())
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (CurrentScreen is not NetworkGame game) continue;
+            game.AutomationControlled = true;
+            double now = Time.GetTicksMsec() / 1000.0;
+            if (now >= next && game.TryPoop()) { next = now + every; GD.Print("[coco] pedido"); }
+        }
+    }
+
     /// <summary>Caçador automático (só para testes): vai até ao alvo mais próximo e dispara.</summary>
     private async Task HuntLoop(string mode)
     {
@@ -532,6 +549,8 @@ public partial class App : Node
         if (state == "jogo" && _args.ContainsKey("calar-no-jogo") && Voice.Mic is SimulatedMicSource sim)
             sim.Mode = SimulatedMicSource.Pattern.Silence;
         if (state == "jogo" && _args.TryGetValue("cacar", out var huntMode)) _ = HuntLoop(huntMode);
+        if (state == "jogo" && _args.TryGetValue("coco", out var every))
+            _ = PoopLoop(float.TryParse(every, NumberStyles.Float, CultureInfo.InvariantCulture, out var e) ? Math.Max(0.5f, e) : 5f);
         if (state == "jogo" && _args.TryGetValue("medir-fps", out var fpsSec)) _ = MeasureFps(float.Parse(fpsSec == "" ? "10" : fpsSec, CultureInfo.InvariantCulture));
         if (state == "jogo" && HostedServer != null && _args.TryGetValue("desafio-em", out var dsec))
             _ = ForceChallengeAfter(float.Parse(dsec, CultureInfo.InvariantCulture));

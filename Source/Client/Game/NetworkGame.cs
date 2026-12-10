@@ -76,6 +76,7 @@ public partial class NetworkGame : Node3D
         Client.ChallengeChanged += OnChallengeChanged;
         Client.HighlightsChanged += OnHighlightsChanged;
         Client.ShotFired += OnShot;
+        Client.PoopDropped += OnPoop;
         Client.RoundEnded += OnRoundEnded;
         if (IsSpectator) _rig.SetThirdPerson(1.5f);
 
@@ -99,6 +100,7 @@ public partial class NetworkGame : Node3D
         Client.HighlightsChanged -= OnHighlightsChanged;
         Client.ShotFired -= OnShot;
         Client.RoundEnded -= OnRoundEnded;
+        Client.PoopDropped -= OnPoop;
         Voice.AnchorFor = null;
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
@@ -164,6 +166,7 @@ public partial class NetworkGame : Node3D
     public override void _Process(double delta)
     {
         float dt = (float)delta;
+        ExpirePoops();
         float serverNow = _latestServerTime + (float)(Time.GetTicksMsec() / 1000.0 - _latestReceivedAt);
         foreach (var a in _remotes.Values) a.Render(serverNow, dt);
         foreach (var a in _npcs.Values) a.Render(serverNow, dt);
@@ -369,6 +372,7 @@ public partial class NetworkGame : Node3D
             else if (k.Keycode == Key.F1) ToggleHelp(!_help.Visible);
             else if (IsSpectator && k.Keycode == Key.E) CycleSpectator(1);
             else if (IsSpectator && k.Keycode == Key.Q) CycleSpectator(-1);
+            else if (e.IsActionPressed(InputSetup.Poop)) TryPoop();
         }
         else if (e is InputEventMouseButton b && b.Pressed && b.ButtonIndex == MouseButton.Left && !_menu.Visible)
         {

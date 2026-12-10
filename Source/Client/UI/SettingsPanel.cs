@@ -123,6 +123,7 @@ public partial class SettingsPanel : PanelContainer
         col.AddChild(Slider("Corte de ruído", 0, 0.1, 0.002, _audio.NoiseGate, v => _audio.NoiseGate = v, v => v <= 0 ? "desligado" : $"{v:0.000}", ApplyAudio));
         col.AddChild(Slider("Volume das vozes", 0, 1.5, 0.05, _audio.VoiceVolume, v => _audio.VoiceVolume = v, v => $"{v * 100:0}%", ApplyAudio));
         col.AddChild(Slider("Volume dos animais e efeitos", 0, 1.5, 0.05, _audio.EffectsVolume, v => _audio.EffectsVolume = v, v => $"{v * 100:0}%", ApplyAudio));
+        col.AddChild(Slider("Volume do som ambiente (pássaros e vento)", 0, 1.5, 0.05, _audio.AmbientVolume, v => _audio.AmbientVolume = v, v => v <= 0 ? "desligado" : $"{v * 100:0}%", ApplyAudio));
 
         _loop = new CheckBox { Text = "Teste: ouvir o meu microfone" };
         _loop.Toggled += on => { if (on) _voice.Loopback = true; else _voice.StopLoopback(); };
@@ -320,9 +321,9 @@ public static class ControlsHelp
         return role switch
         {
             "cacador" => common + "\nClique esquerdo — disparar (atingir um NPC custa tempo!)",
-            "animal" => common + "\nRoda do rato — aproximar/afastar a câmara\nFaz barulho perto do Caçador para ganhar pontos; cumpre os desafios de som.",
+            "animal" => common + "\nRoda do rato — aproximar/afastar a câmara     C — deixar um coco (diversão; cuidado, denuncia-te!)\nFaz barulho perto do Caçador para ganhar pontos; cumpre os desafios de som.",
             "espectador" => "Q / E — mudar o jogador que estás a ver     Rato — rodar a câmara     Esc — menu",
-            _ => common + "\nCaçador: clique esquerdo — disparar\nAnimal: roda do rato — aproximar/afastar a câmara\nEspectador: Q / E — mudar de jogador",
+            _ => common + "\nCaçador: clique esquerdo — disparar\nAnimal: roda do rato — aproximar/afastar a câmara · C — deixar um coco\nEspectador: Q / E — mudar de jogador",
         };
     }
 }

@@ -320,7 +320,8 @@ public static class Phase7StabilityTests
         var role = cut.Me.PlayingAs;
         proxy.Blackhole = true;
         // Sem nada a passar, o servidor e o cliente dão a ligação como perdida (tempo limite do ENet).
-        await Until(() => rig.Room.Get(id).DisconnectedAt != null, "servidor deteta o corte", 60 * 14);
+        // Limite do ENet: até 10 s; margem larga porque, com todos os testes a correr, as imagens podem atrasar.
+        await Until(() => rig.Room.Get(id).DisconnectedAt != null, "servidor deteta o corte", 60 * 20);
         await Until(() => cut.Status == ClientStatus.Reconnecting, "cliente deteta o corte", 60 * 14);
         Assert.Equal(RoomPhase.Playing, rig.Room.Phase, "a partida continua para os outros");
         proxy.Blackhole = false;

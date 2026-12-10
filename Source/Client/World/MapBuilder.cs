@@ -191,6 +191,7 @@ public static class MapBuilder
                 var c = grass.Lerp(dry, noise * 0.35f).Lerp(hill, Math.Clamp((r - WorldMap.PlayRadius + 4) / 14f, 0, 1));
                 st.SetColor(c);
                 st.SetNormal(normal);
+                st.SetUV(new Vector2(v.X, v.Z)); // em metros: o shader repete a textura
                 st.AddVertex(v);
             }
         for (int j = 0; j < n - 1; j++)
@@ -200,10 +201,68 @@ public static class MapBuilder
                 st.AddIndex(a); st.AddIndex(b); st.AddIndex(c);
                 st.AddIndex(b); st.AddIndex(d); st.AddIndex(c);
             }
+        st.GenerateTangents();
         var mesh = st.Commit();
-        var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.95f };
-        mesh.SurfaceSetMaterial(0, mat);
+        mesh.SurfaceSetMaterial(0, GroundMaterial());
         return new MeshInstance3D { Name = "Terreno", Mesh = mesh };
+    }
+
+    public const string GroundColorTex = "res://Assets/Ground/Grass001_Color.jpg";
+    public const string GroundNormalTex = "res://Assets/Ground/Grass001_NormalGL.jpg";
+    private static ShaderMaterial _ground;
+
+    /// <summary>
+    /// Chão com textura de relva (ambientCG, CC0). A cor de cada zona continua a vir do terreno
+    /// (relva, zonas secas, encostas); a textura dá o detalhe por cima. É usada em duas escalas,
+    /// uma delas rodada, para não se notar a repetição ao longe.
+    /// </summary>
+    public static ShaderMaterial GroundMaterial()
+    {
+        if (_ground != null) return _ground;
+        var color = GD.Load<Texture2D>(GroundColorTex);
+        var shader = new Shader
+        {
+            Code = @"
+shader_type spatial;
+render_mode diffuse_burley;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 tex_mean = vec3(0.1, 0.2, 0.05);
+uniform float tile_m = 2.2;
+uniform float detail = 0.85;
+void fragment() {
+	vec2 uv = UV / tile_m;
+	vec2 uv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * UV / (tile_m * 3.7) + vec2(0.37, 0.71);
+	vec3 t = mix(texture(albedo_tex, uv).rgb, texture(albedo_tex, uv2).rgb, 0.4);
+	vec3 base = pow(COLOR.rgb, vec3(2.2));
+	ALBEDO = clamp(base * mix(vec3(1.0), t / tex_mean, detail), 0.0, 1.0);
+	NORMAL_MAP = texture(normal_tex, uv).rgb;
+	NORMAL_MAP_DEPTH = 0.6;
+	ROUGHNESS = 0.95;
+}",
+        };
+        _ground = new ShaderMaterial { Shader = shader };
+        _ground.SetShaderParameter("albedo_tex", color);
+        _ground.SetShaderParameter("normal_tex", GD.Load<Texture2D>(GroundNormalTex));
+        _ground.SetShaderParameter("tex_mean", MeanLinearColor(color));
+        return _ground;
+    }
+
+    /// <summary>Cor média (linear) da textura: dividir por ela mantém a cor original do terreno.</summary>
+    public static Vector3 MeanLinearColor(Texture2D tex)
+    {
+        var img = tex.GetImage();
+        if (img.IsCompressed()) img.Decompress();
+        img.Resize(16, 16, Image.Interpolation.Bilinear);
+        Vector3 sum = Vector3.Zero;
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+            {
+                var c = img.GetPixel(x, y).SrgbToLinear();
+                sum += new Vector3(c.R, c.G, c.B);
+            }
+        sum /= 256f;
+        return new Vector3(MathF.Max(sum.X, 0.01f), MathF.Max(sum.Y, 0.01f), MathF.Max(sum.Z, 0.01f));
     }
 
     private static void AddEnvironment(Node3D root)

@@ -65,7 +65,8 @@ public static class SpeciesIcons
         }
         vp.AddChild(model);
         // Ângulo de 3/4 à frente; enquadra pela caixa do modelo.
-        var box = Bounds(model);
+        // O Caçador tem esqueleto com escala 100 (a caixa "em repouso" não serve): caixa fixa.
+        var box = key == HunterKey ? new Aabb(new Vector3(-0.45f, 0, -0.45f), new Vector3(0.9f, HunterVisual.Height, 0.9f)) : Bounds(model);
         var center = box.GetCenter();
         float extent = Mathf.Max(box.Size.Y, Mathf.Max(box.Size.X, box.Size.Z) * 0.75f);
         if (extent < 0.05f) extent = height;

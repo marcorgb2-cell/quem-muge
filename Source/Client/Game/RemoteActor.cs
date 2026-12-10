@@ -126,12 +126,17 @@ public partial class RemoteActor : Node3D
         _reactUntil = Time.GetTicksMsec() / 1000.0 + 0.3;
     }
 
+    /// <summary>Este jogador (Caçador) disparou: animação de tiro.</summary>
+    public void ShowShot() => _hunter?.Shoot();
+
+    public HunterVisual HunterBody => _hunter;
+
     public void Render(float serverTime, float dt)
     {
         var s = Sample(serverTime - InterpolationDelay);
         GlobalPosition = s.Position3;
         Rotation = new Vector3(0, s.Yaw, 0);
         if (Time.GetTicksMsec() / 1000.0 >= _reactUntil) _animal?.UpdateLocomotion(s.Speed, RunSpeed);
-        _hunter?.UpdateLocomotion(s.Speed, dt);
+        _hunter?.UpdateLocomotion(s.Speed, RunSpeed);
     }
 }

@@ -105,7 +105,7 @@ public partial class LocalPlayer : Node3D
         GlobalPosition = s.Position3 + _visualOffset;
         Rotation = new Vector3(0, s.Yaw, 0);
         _animal?.UpdateLocomotion(s.Speed, Mover.Params.RunSpeed);
-        _hunter?.UpdateLocomotion(s.Speed, dt);
+        _hunter?.UpdateLocomotion(s.Speed, Mover.Params.RunSpeed);
         Rig.Follow(s.Position3, dt);
         if (_fpGun != null)
         {

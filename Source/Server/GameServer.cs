@@ -233,6 +233,11 @@ public partial class GameServer : Node
                 BroadcastRoomChanges();
                 return;
             }
+            case Msg.Poop:
+                if (room == null) return;
+                room.Poop(s.PlayerId);
+                FlushAudio(room);
+                return;
             default: return;
         }
         if (error != null) Send(peerId, new PacketWriter(Msg.Error).Str(error), true);

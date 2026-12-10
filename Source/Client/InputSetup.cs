@@ -15,6 +15,8 @@ public static class InputSetup
     public const string Run = "correr";
     /// <summary>Pressionar para falar (tecla configurável; V por omissão).</summary>
     public const string Talk = "falar";
+    /// <summary>Animal: deixar um coco (C).</summary>
+    public const string Poop = "coco";
 
     public static void Ensure()
     {
@@ -24,6 +26,7 @@ public static class InputSetup
         Key(Right, Godot.Key.D, Godot.Key.Right);
         Key(Run, Godot.Key.Shift);
         Key(Talk, Godot.Key.V);
+        Key(Poop, Godot.Key.C);
     }
 
     /// <summary>Muda a tecla de falar (definições pessoais).</summary>

@@ -37,6 +37,8 @@ public sealed class MatchRules
     public const float MaxRewind = 0.5f;
     public const float HistoryStep = 0.05f;
     public const float HitboxScale = 1.15f;
+    /// <summary>Segundos entre cocos do mesmo Animal.</summary>
+    public const float PoopCooldown = 4f;
 
     public GameSimulation Sim { get; }
     public MatchSettings Settings { get; }
@@ -59,6 +61,9 @@ public sealed class MatchRules
     private readonly Func<int, bool> _isAway;
     private readonly Random _rng;
     private readonly Dictionary<int, double> _lastShot = new();
+    private readonly Dictionary<int, double> _lastPoop = new();
+    private int _poopSeq;
+    public int PoopsDropped { get; private set; }
     private readonly Dictionary<int, NpcBrain> _awayBrains = new();
     private readonly Dictionary<int, (double start, float pts)> _scoreWindow = new();
     private readonly List<(double time, Dictionary<int, Vector2> pos)> _history = new();
@@ -228,6 +233,27 @@ public sealed class MatchRules
             return a.Lerp(b, k);
         }
         return null;
+    }
+
+    // ---------- Cocos ----------
+
+    /// <summary>
+    /// Um Animal (vivo) deixa um coco atrás de si — só por diversão, sem efeito nas regras. Todos o
+    /// veem. Devolve a posição, ou null se não é permitido (não é Animal, ronda acabada, a esperar).
+    /// </summary>
+    public Vector3? Poop(int animalId, double now)
+    {
+        if (Winner != Winner.None) return null;
+        if (!Sim.Players.TryGetValue(animalId, out var p) || p.Role != Role.Animal) return null;
+        if (_lastPoop.TryGetValue(animalId, out var last) && now - last < PoopCooldown - 0.05) return null;
+        _lastPoop[animalId] = now;
+        var sp = SpeciesCatalog.Get(p.SpeciesId);
+        var behind = p.State.Position - Movement.Forward(p.State.Yaw) * (sp.Radius * 1.1f);
+        var pos = new Vector3(behind.X, Sim.Map.HeightAt(behind), behind.Y);
+        float size = Math.Clamp(sp.Height * 0.11f, 0.07f, 0.2f);
+        PoopsDropped++;
+        Outbox.Add(new Outgoing(0, new PacketWriter(Msg.PoopDropped).Int(++_poopSeq).Int(animalId).Vec3(pos).Float(size), true));
+        return pos;
     }
 
     // ---------- Tiros ----------

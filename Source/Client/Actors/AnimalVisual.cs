@@ -40,6 +40,15 @@ public partial class AnimalVisual : Node3D
         v._model.RotationDegrees = new Vector3(0, 180, 0);
         v.AddChild(v._model);
         v._player = v._model.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
+        if (species.ProceduralAnimations && v._player != null)
+            MonkeyAnimations.Install(v._player, v._model.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().First());
+        if (species.ModelBox is { } box)
+        {
+            // A caixa "em repouso" de uma malha FBX com esqueleto não corresponde ao modelo: usa a medida.
+            var aabb = new Aabb(new Vector3(box.x, box.y, box.z), new Vector3(box.sx, box.sy, box.sz));
+            foreach (var mi in v._model.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+                if (mi.Mesh is ArrayMesh am) am.CustomAabb = aabb;
+        }
         if (v._player != null)
         {
             foreach (var name in new[] { "Idle", "Walk", "Gallop", "Eating" })
@@ -51,6 +60,9 @@ public partial class AnimalVisual : Node3D
         }
         return v;
     }
+
+    /// <summary>Para ferramentas em GDScript (capturas): cria o aspeto de uma espécie pelo id.</summary>
+    public static AnimalVisual CreateById(string speciesId, int variant) => Create(SpeciesCatalog.Get(speciesId), variant);
 
     /// <summary>Nome real da animação no modelo (os packs variam: Idle_HitReact1, Jump_toIdle…).</summary>
     public string Resolve(string wanted)

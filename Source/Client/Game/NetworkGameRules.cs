@@ -124,6 +124,52 @@ public partial class NetworkGame
         return true;
     }
 
+    // ---------- Cocos (só por diversão) ----------
+
+    /// <summary>Máximo de cocos desenhados ao mesmo tempo (os mais antigos saem primeiro).</summary>
+    public const int MaxPoops = 150;
+    private readonly List<PoopVisual> _poops = new();
+    private double _lastPoopLocal = -10;
+    public IReadOnlyList<PoopVisual> Poops => _poops;
+
+    private bool CanPoop => Player != null && Client.Me?.PlayingAs == Team.Animal && Client.IsAlive(Client.PlayerId)
+                            && !InIntermission && !_menu.Visible;
+
+    /// <summary>Animal: pede ao servidor para deixar um coco (tecla C).</summary>
+    public bool TryPoop()
+    {
+        if (!CanPoop) return false;
+        double now = Client.Now;
+        if (now - _lastPoopLocal < MatchRules.PoopCooldown) return false;
+        _lastPoopLocal = now;
+        Client.Poop();
+        return true;
+    }
+
+    private void OnPoop(PoopInfo p)
+    {
+        double now = Time.GetTicksMsec() / 1000.0;
+        var v = PoopVisual.Create(p.Id, p.OwnerId, p.Size, now);
+        AddChild(v);
+        v.GlobalPosition = p.Position;
+        v.Rotation = new Vector3(0, (p.Id * 2.3999f) % Mathf.Tau, 0);
+        _poops.Add(v);
+        while (_poops.Count > MaxPoops) { _poops[0].QueueFree(); _poops.RemoveAt(0); }
+        SoundFx.PlayAt(this, SoundFx.Plop, p.Position + Vector3.Up * 0.1f, -2f, 30f);
+    }
+
+    /// <summary>Tira os cocos que já passaram do tempo (e todos no fim de cada ronda).</summary>
+    private void ExpirePoops(bool all = false)
+    {
+        double now = Time.GetTicksMsec() / 1000.0;
+        for (int i = _poops.Count - 1; i >= 0; i--)
+            if (all || now >= _poops[i].ExpiresAt || !GodotObject.IsInstanceValid(_poops[i]))
+            {
+                if (GodotObject.IsInstanceValid(_poops[i])) _poops[i].QueueFree();
+                _poops.RemoveAt(i);
+            }
+    }
+
     private void OnShot(ShotInfo s)
     {
         bool iShot = s.ShooterId == Client.PlayerId;
@@ -133,6 +179,7 @@ public partial class NetworkGame
         var muzzle = s.From + dir * 0.9f + Vector3.Down * (iShot ? 0.25f : 0.45f);
         SpawnTracer(muzzle, s.To);
         if (!iShot) Effects.MuzzleFlash(this, muzzle);
+        if (!iShot && Remotes.TryGetValue(s.ShooterId, out var shooter)) shooter.ShowShot();
         if (s.Kind != HitKind.None) Effects.Impact(this, s.To, -dir, s.Kind);
         switch (s.Kind)
         {
@@ -204,6 +251,7 @@ public partial class NetworkGame
 
     private void OnRoundEnded(RoundResultInfo r)
     {
+        ExpirePoops(all: true);
         _result = r;
         foreach (Node c in _resultBox.GetChildren()) { _resultBox.RemoveChild(c); c.QueueFree(); }
         _resultBox.AddChild(new ResultsView(r, Client.PlayerId, _settings.NpcHitPenaltySec));

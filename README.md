@@ -25,4 +25,8 @@ Todos os jogadores têm de usar a **mesma versão**.
 ## Licenças dos recursos
 
 - Modelos de animais e natureza: Quaternius, CC0 (ver `Source/Assets/*/LICENSE.txt`).
+- Caçador: "Adventurer" da Quaternius (Ultimate Modular Men), CC0 — `Source/Assets/Characters/LICENSE.txt`.
+- Macaco: tomk (OpenGameArt), CC0 — `Source/Assets/Animals/Monkey/LICENSE.txt`.
+- Textura do chão: Grass001 do ambientCG, CC0 — `Source/Assets/Ground/LICENSE.txt`.
+- Som ambiente: "Birds and Wind - Ambient" de Spring Spring (OpenGameArt), CC0 — `Source/Assets/Sound/LICENSE.txt`.
 - Voz: Concentus (Opus em C#), BSD-3-Clause.

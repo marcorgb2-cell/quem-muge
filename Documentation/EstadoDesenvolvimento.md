@@ -200,6 +200,21 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
   filtro anisotrópico; MSAA 4x (Alta) / 2x (Média); nova opção **Antisserrilhado** (Desligado, FXAA, SMAA por omissão,
   TAA). Desempenho Alta: 92–128 → 156 FPS (2 jogos abertos). 2 testes novos (78).
 
+- **v0.8.0 — conteúdo novo** (pedido pelo utilizador, recursos CC0 aprovados a 2026-12-10):
+  - **Chão com textura** (ambientCG Grass001): shader do terreno mistura a textura em duas escalas com as cores
+    de cada zona (relva, seca, encostas); com mipmaps e mapa de relevo.
+  - **Som ambiente** (pássaros e vento, OpenGameArt) em ciclo, no menu e no jogo; canal "Ambiente" com volume
+    próprio em Definições → Som (60 % por omissão).
+  - **Novo Caçador**: "Adventurer" da Quaternius com animações (parado com arma, andar, correr, disparar visto
+    pelos outros); espingarda presa ao pulso direito.
+  - **Macaco** (12.ª espécie; tomk, OpenGameArt): o modelo só trazia um salto, por isso as animações (parado,
+    andar, correr, comer, susto, cair) são geradas por código (`MonkeyAnimations`).
+  - **Cocos** (tecla C, só Animais vivos, 4 s entre cocos, só por diversão — denunciam quem os faz): o servidor
+    valida e avisa todos; ficam 60 s ou até ao fim da ronda; som "plop" gerado por código.
+  - Protocolo 5: a 0.8 não joga com a 0.7. Testes: 85 (7 novos). Desempenho Alta 134–144 FPS (2 jogos abertos).
+  - Limitações: o macaco é de outro autor (estilo um pouco diferente) e as suas animações são mais simples; quem
+    entra/reconecta a meio da ronda não vê os cocos antigos.
+
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.

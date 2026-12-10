@@ -28,6 +28,9 @@ public sealed class MatchStatusInfo
 /// <summary>Um tiro visto por todos.</summary>
 public readonly record struct ShotInfo(int ShooterId, Vector3 From, Vector3 To, HitKind Kind, int TargetId);
 
+/// <summary>Um coco no chão (só visual).</summary>
+public readonly record struct PoopInfo(int Id, int OwnerId, Vector3 Position, float Size);
+
 /// <summary>Resultado de uma ronda (ou da partida, se Final).</summary>
 public sealed class RoundResultInfo
 {
@@ -91,6 +94,8 @@ public partial class GameClient : Node
     public MatchStatusInfo MatchState { get; private set; }
     public RoundResultInfo LastResult { get; private set; }
     public event Action<ShotInfo> ShotFired;
+    /// <summary>Um Animal deixou um coco (id, dono, posição, tamanho).</summary>
+    public event Action<PoopInfo> PoopDropped;
     public event Action<RoundResultInfo> RoundEnded;
     public event Action NpcCatalogChanged;
 
@@ -385,6 +390,14 @@ public partial class GameClient : Node
             case Msg.ShotFired:
                 ShotFired?.Invoke(new ShotInfo(r.Int(), r.Vec3(), r.Vec3(), (HitKind)r.Byte(), r.Int()));
                 break;
+            case Msg.PoopDropped:
+            {
+                int id = r.Int(), owner = r.Int();
+                var pos = r.Vec3();
+                float size = r.Float();
+                if (pos.IsFinite() && float.IsFinite(size)) PoopDropped?.Invoke(new PoopInfo(id, owner, pos, Math.Clamp(size, 0.03f, 0.4f)));
+                break;
+            }
             case Msg.RoundResult:
             {
                 var res = new RoundResultInfo { Final = r.Bool(), Round = r.Int(), Rounds = r.Int(), Winner = (Winner)r.Byte(), Reason = r.Str(256) };
@@ -483,6 +496,9 @@ public partial class GameClient : Node
 
     /// <summary>Caçador dispara: <paramref name="viewTime"/> = instante (relógio do servidor) do que estava a ver.</summary>
     public void Shoot(float viewTime, float yaw, float pitch) => Send(new PacketWriter(Msg.Shoot).Float(viewTime).Float(yaw).Float(pitch), true);
+
+    /// <summary>Pede para deixar um coco (o servidor confirma e avisa todos).</summary>
+    public void Poop() => Send(new PacketWriter(Msg.Poop), true);
 
     /// <summary>Este jogador está vivo na ronda (Caçadores estão sempre).</summary>
     public bool IsAlive(int id) => MatchState == null || MatchState.MatchId != Room?.MatchId || !MatchState.Players.TryGetValue(id, out var e) || e.alive;

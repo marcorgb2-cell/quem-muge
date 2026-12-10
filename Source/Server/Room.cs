@@ -476,6 +476,9 @@ public sealed class Room
     public ShotResult? Shoot(int id, double viewTime, float yaw, float pitch) =>
         Phase == RoomPhase.Playing && IntermissionUntil == null && Get(id)?.DisconnectedAt == null ? Match?.Shoot(id, viewTime, yaw, pitch, _now) : null;
 
+    public Godot.Vector3? Poop(int id) =>
+        Phase == RoomPhase.Playing && IntermissionUntil == null && Get(id)?.DisconnectedAt == null ? Match?.Poop(id, _now) : null;
+
     public RoomInfo ToInfo() => new()
     {
         Code = Code, Name = Name, IsPublic = IsPublic, Custom = Custom, SettingsJson = Settings.ToJson(),

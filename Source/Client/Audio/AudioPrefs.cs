@@ -24,6 +24,8 @@ public sealed class AudioPrefs
     public float VoiceVolume { get; set; } = 1f;
     /// <summary>Volume dos sons dos animais/NPCs e efeitos (0–1.5).</summary>
     public float EffectsVolume { get; set; } = 1f;
+    /// <summary>Volume do som ambiente (pássaros e vento; 0–1.5). Baixo por omissão para não tapar os animais.</summary>
+    public float AmbientVolume { get; set; } = 0.6f;
     /// <summary>Volume individual da voz de cada jogador (pelo nome; 0 = silenciado). Sem entrada = 100%.</summary>
     public Dictionary<string, float> PlayerVolumes { get; set; } = new();
 
@@ -45,6 +47,7 @@ public sealed class AudioPrefs
         NoiseGate = Math.Clamp(float.IsFinite(NoiseGate) ? NoiseGate : 0.012f, 0f, 0.2f);
         VoiceVolume = Math.Clamp(float.IsFinite(VoiceVolume) ? VoiceVolume : 1f, 0f, 1.5f);
         EffectsVolume = Math.Clamp(float.IsFinite(EffectsVolume) ? EffectsVolume : 1f, 0f, 1.5f);
+        AmbientVolume = Math.Clamp(float.IsFinite(AmbientVolume) ? AmbientVolume : 0.6f, 0f, 1.5f);
         PlayerVolumes ??= new();
         foreach (var k in PlayerVolumes.Keys.ToList())
             if (string.IsNullOrEmpty(k) || !float.IsFinite(PlayerVolumes[k])) PlayerVolumes.Remove(k);
