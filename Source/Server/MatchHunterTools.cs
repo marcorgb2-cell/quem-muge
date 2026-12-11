@@ -206,6 +206,12 @@ public sealed partial class MatchRules
     }
 
     /// <summary>Quem volta a ligar-se recebe o estado do Caçador e os cães que estão de guarda.</summary>
+    /// <summary>Cães já postos, para quem entra a meio da partida.</summary>
+    public void SendDogsTo(int playerId, double now)
+    {
+        foreach (var d in Dogs) Outbox.Add(new Outgoing(playerId, DogPacket(d, now), true));
+    }
+
     public void SendHunterToolsTo(int playerId, double now)
     {
         SendKit(playerId, now, force: true);

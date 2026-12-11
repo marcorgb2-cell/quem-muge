@@ -97,6 +97,7 @@ public sealed class Room
         if (_members.Count == 1) HostId = id;
         Audio.OnJoined(id);
         SendNpcCatalog(id);
+        if (Phase == RoomPhase.Playing && IntermissionUntil == null) Match?.SendDogsTo(id, _now);
         Touch();
         return null;
     }

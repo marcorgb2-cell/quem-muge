@@ -42,6 +42,7 @@ public sealed class AudioPrefs
     {
         if (!Enum.IsDefined(Mode)) Mode = MicMode.AlwaysOn;
         if (TalkKey <= 0) TalkKey = (long)Key.V;
+        TalkKey = (long)InputSetup.SafeTalkKey((Key)TalkKey);
         InputDevice ??= "";
         MicGain = Math.Clamp(float.IsFinite(MicGain) ? MicGain : 1f, 0.1f, 8f);
         NoiseGate = Math.Clamp(float.IsFinite(NoiseGate) ? NoiseGate : 0.012f, 0f, 0.2f);

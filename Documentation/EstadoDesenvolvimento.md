@@ -245,7 +245,7 @@ Nome provisório. Projeto Godot 4.7.2 .NET (C#) em `C:\coisas\jogo`.
 ## Atualização "missões e mapa" (plano aprovado em 2026-12-10)
 
 Etapas: 1 análise ✅ · 2 cabana e mapa ✅ (v0.10.0) · 3 mini-missões ✅ (v0.11.0) · 4 munições, cão e rasteira ✅ (v0.12.0) ·
-5 iluminação e hora do dia ✅ (v0.13.0) · 6 testes finais. Temporizador sem alterações (420 s, −30 s, +30 s, máx. 600 s).
+5 iluminação e hora do dia ✅ (v0.13.0) · 6 testes finais ✅ (v0.13.1). Temporizador sem alterações (420 s, −30 s, +30 s, máx. 600 s).
 Decisões: tudo feito por código (sem descargas); só os Caçadores entram na cabana; os Caçadores começam
 cada ronda na cabana; missões 20 pontos; carregador 6 balas, recarga 5 s; cão 12 m / 60 s / espera 90 s /
 marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 min.
@@ -354,6 +354,22 @@ marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 m
     da cabana não mudam com a hora; o teste antigo de 10 jogadores em rede má falhou 1 vez em 4 por tempo
     (passa sozinho; já era sensível à carga do PC).
 
+- **v0.13.1 — testes finais da atualização** (etapa 6):
+  - **Conflitos revistos e corrigidos**: a tecla de falar já não pode ser uma tecla do jogo (W A S D, setas,
+    Shift, C, E, F, G, Tab, Esc, F1; volta a V); quem entra a meio da partida passa a ver os cães que já
+    estavam postos. Verificado sem alterações: cada ronda começa com carregador cheio, sem cães, sem
+    ninguém caído e com missões novas, e o ciclo do dia continua; Animal apanhado não passa rasteiras,
+    não faz missões e o cão ignora-o; com 2 Caçadores as balas e os cães são de cada um, os alertas vão para
+    os dois e a rasteira só derruba o Caçador que está de costas; quem volta a ligar-se recupera balas, cão,
+    missões e hora; definições guardadas por versões antigas recebem os valores novos por omissão; o
+    temporizador original (420 s, −30 s, +30 s, máx. 600 s) não mudou.
+  - Testes: 131 (6 novos de integração), a bateria completa passou 3 vezes seguidas.
+  - **Partida completa com 3 janelas** (3 rondas de 60 s, ciclo do dia, o Caçador roda, uma janela com
+    rede má simulada: 150 ms, 5% de perda, ±40 ms): as 3 janelas viram exatamente o mesmo (3 cães, 34
+    latidos, 2 rasteiras, 17 sincronizações da hora); a Raposa automática cumpriu 9 missões (180 pontos);
+    sem erros. Outra partida com o Caçador a disparar terminou as 3 rondas por captura, também sem erros.
+  - Desempenho (da etapa 5): Alta ~100 FPS, Média 129–156, Baixa ~214 com 2 jogos abertos neste PC.
+  - Falta: o teste real com amigos em PCs diferentes e com voz verdadeira.
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.

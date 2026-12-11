@@ -258,7 +258,12 @@ public partial class SettingsPanel : PanelContainer
         {
             GetViewport().SetInputAsHandled();
             _waitingKey = false;
-            if (k.PhysicalKeycode != Key.Escape) _audio.TalkKey = (long)k.PhysicalKeycode;
+            if (k.PhysicalKeycode != Key.Escape)
+            {
+                if (InputSetup.SafeTalkKey(k.PhysicalKeycode) != k.PhysicalKeycode)
+                    _keyButton.TooltipText = $"{InputSetup.KeyName(k.PhysicalKeycode)} já é usada no jogo; escolhe outra.";
+                else { _audio.TalkKey = (long)k.PhysicalKeycode; _keyButton.TooltipText = ""; }
+            }
             _keyButton.Text = InputSetup.KeyName((Key)_audio.TalkKey);
             ApplyAudio();
             return;

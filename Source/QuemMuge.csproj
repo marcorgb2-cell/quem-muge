@@ -6,7 +6,7 @@
     <AssemblyName>QuemMuge</AssemblyName>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.13.0</Version>
+    <Version>0.13.1</Version>
     <Product>Quem Muge?</Product>
   </PropertyGroup>
   <ItemGroup>

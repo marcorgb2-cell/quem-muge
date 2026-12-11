@@ -41,11 +41,22 @@ public static class InputSetup
         Key(Trip, Godot.Key.F);
     }
 
+    /// <summary>Teclas que já fazem outra coisa no jogo (não podem ser a tecla de falar).</summary>
+    public static readonly Key[] Reserved =
+    {
+        Godot.Key.W, Godot.Key.A, Godot.Key.S, Godot.Key.D, Godot.Key.Up, Godot.Key.Down, Godot.Key.Left, Godot.Key.Right,
+        Godot.Key.Shift, Godot.Key.C, Godot.Key.E, Godot.Key.Tab, Godot.Key.G, Godot.Key.F, Godot.Key.Escape, Godot.Key.F1,
+    };
+
+    /// <summary>Tecla de falar válida (as reservadas voltam a V).</summary>
+    public static Key SafeTalkKey(Key key) => System.Array.IndexOf(Reserved, key) >= 0 || key == Godot.Key.None ? Godot.Key.V : key;
+
     /// <summary>Muda a tecla de falar (definições pessoais).</summary>
     public static Key CurrentTalkKey { get; private set; } = Godot.Key.V;
 
     public static void SetTalkKey(Key key)
     {
+        key = SafeTalkKey(key);
         CurrentTalkKey = key;
         if (!InputMap.HasAction(Talk)) InputMap.AddAction(Talk);
         InputMap.ActionEraseEvents(Talk);

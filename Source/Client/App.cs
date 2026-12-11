@@ -297,6 +297,9 @@ public partial class App : Node
         settings.RoomName = string.IsNullOrWhiteSpace(Profile.LastRoomName) ? $"Sala de {Profile.Name}" : Profile.LastRoomName;
         settings.IsPublic = _menu?.PublicCheck.ButtonPressed ?? true;
         if (_args.TryGetValue("sala", out var sala)) settings.RoomName = sala;
+        // Automação: --qm-tempo=<s> (tempo inicial da ronda) e --qm-rondas=<n>.
+        if (_args.TryGetValue("tempo", out var tempo) && int.TryParse(tempo, out var ts)) settings.InitialTimeSec = ts;
+        if (_args.TryGetValue("rondas", out var rondas) && int.TryParse(rondas, out var rs)) settings.Rounds = rs;
         // Automação: --qm-hora-do-dia=manha|meiodia|fimdetarde|noite|ciclo[:minutos].
         if (_args.TryGetValue("hora-do-dia", out var hd))
         {
@@ -424,6 +427,8 @@ public partial class App : Node
     }
 
     /// <summary>Caçador automático (só para testes): vai até ao alvo mais próximo e dispara.</summary>
+    private readonly HashSet<string> _loops = new();
+
     private async Task HuntLoop(string mode)
     {
         bool npcFirst = mode == "npc";
@@ -432,7 +437,7 @@ public partial class App : Node
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
             if (CurrentScreen is not NetworkGame game || game.Player is not LocalPlayer lp) continue;
             game.AutomationControlled = true;
-            if (Client.Me?.PlayingAs != Team.Hunter) { lp.ScriptedMove = null; continue; }
+            if (Client.Me?.PlayingAs != Team.Hunter) continue; // nas rondas como Animal mandam os outros pilotos
             var cands = npcFirst ? game.Npcs.Values : game.Remotes.Values.Where(a => a.Role == Role.Animal);
             var target = cands.OrderBy(a => a.GlobalPosition.DistanceTo(lp.GlobalPosition)).FirstOrDefault();
             if (target == null) { lp.ScriptedMove = Vector2.Zero; continue; }
@@ -527,7 +532,19 @@ public partial class App : Node
         }
     }
 
-    /// <summary>Caçador automático (<c>--qm-cao=s</c>): passados s segundos põe o cão a olhar um pouco para o chão.</summary>
+    /// <summary>Caçador automático (<c>--qm-cao=s</c>): em cada ronda como Caçador, passados s segundos põe o cão.</summary>
+    private async Task DogLoop(float seconds)
+    {
+        NetworkGame done = null;
+        while (IsInsideTree())
+        {
+            await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+            if (CurrentScreen is not NetworkGame g || g == done || g.Player == null || Client.Me?.PlayingAs != Team.Hunter) continue;
+            done = g;
+            await DogAfter(seconds);
+        }
+    }
+
     private async Task DogAfter(float seconds)
     {
         await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
@@ -652,10 +669,11 @@ public partial class App : Node
         }
         if (state == "jogo" && _args.ContainsKey("calar-no-jogo") && Voice.Mic is SimulatedMicSource sim)
             sim.Mode = SimulatedMicSource.Pattern.Silence;
-        if (state == "jogo" && _args.TryGetValue("cacar", out var huntMode)) _ = HuntLoop(huntMode);
-        if (state == "jogo" && _args.ContainsKey("missoes")) _ = MissionLoop();
-        if (state == "jogo" && _args.ContainsKey("rasteira")) _ = TripLoop();
-        if (state == "jogo" && _args.TryGetValue("cao", out var dogSec)) _ = DogAfter(float.Parse(dogSec == "" ? "5" : dogSec, CultureInfo.InvariantCulture));
+        // Os pilotos automáticos arrancam uma vez e servem todas as rondas (o papel muda a cada ronda).
+        if (state == "jogo" && _args.TryGetValue("cacar", out var huntMode) && _loops.Add("cacar")) _ = HuntLoop(huntMode);
+        if (state == "jogo" && _args.ContainsKey("missoes") && _loops.Add("missoes")) _ = MissionLoop();
+        if (state == "jogo" && _args.ContainsKey("rasteira") && _loops.Add("rasteira")) _ = TripLoop();
+        if (state == "jogo" && _args.TryGetValue("cao", out var dogSec) && _loops.Add("cao")) _ = DogLoop(float.Parse(dogSec == "" ? "5" : dogSec, CultureInfo.InvariantCulture));
         if (state == "jogo" && CurrentScreen is NetworkGame ng)
         {
             ng.ForceMissionPanel = _args.ContainsKey("painel-missoes");
