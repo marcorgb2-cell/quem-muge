@@ -39,7 +39,7 @@ public sealed class SimDog
 public sealed partial class MatchRules
 {
     public const float DogPlaceRange = 12f, DogLifetime = 60f, DogCooldown = 90f, DogRadius = 12f;
-    public const float DogMarkerSec = 3f, DogRealertSec = 8f;
+    public const float DogMarkerSec = 3f /* duração do aviso no ecrã */, DogRealertSec = 8f;
     public const float TripRange = 2f, TripCooldown = 20f;
     /// <summary>Ângulo (graus, para cada lado) da zona atrás do Caçador onde a rasteira resulta.</summary>
     public const float TripRearHalfAngle = 60f;
@@ -125,10 +125,11 @@ public sealed partial class MatchRules
                 if (d.LastAlert.TryGetValue(a.Id, out var last) && now - last < DogRealertSec) continue;
                 d.LastAlert[a.Id] = now;
                 DogAlerts++;
-                // Todos ouvem o ladrar; só os Caçadores (e o próprio Animal) sabem quem foi.
+                // Todos ouvem o ladrar. Os Caçadores sabem que há um Animal na área do cão, mas não qual
+                // (id 0, nunca é enviado quem foi); só o próprio Animal recebe o seu id, para ser avisado.
                 Outbox.Add(new Outgoing(0, new PacketWriter(Msg.DogBark).Int(d.Id), true));
                 foreach (var p in Sim.Players.Values.Where(p => p.Role == Role.Hunter || p.Id == a.Id))
-                    Outbox.Add(new Outgoing(p.Id, new PacketWriter(Msg.DogAlert).Int(d.Id).Int(a.Id).Float(DogMarkerSec), true));
+                    Outbox.Add(new Outgoing(p.Id, new PacketWriter(Msg.DogAlert).Int(d.Id).Int(p.Id == a.Id ? a.Id : 0).Float(DogMarkerSec), true));
             }
         }
     }

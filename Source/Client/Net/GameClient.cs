@@ -137,7 +137,7 @@ public partial class GameClient : Node
     public event Action<DogInfo> DogPlaced;
     public event Action<int> DogGone;
     public event Action<int> DogBarked;
-    /// <summary>O cão farejou um Animal: (cão, Animal, segundos do marcador).</summary>
+    /// <summary>O cão farejou um Animal: (cão, Animal — 0 para os Caçadores, que não sabem qual —, segundos do aviso).</summary>
     public event Action<int, int, float> DogAlerted;
     /// <summary>Rasteira: (Caçador, Animal, segundos no chão).</summary>
     public event Action<int, int, float> Tripped;

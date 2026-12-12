@@ -309,9 +309,9 @@ marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 m
   - **Cão de guarda** (G): o Caçador põe-no onde olha, até 12 m; 1 de cada vez, fica 60 s, espera 90 s
     entre cães. Husky com colete e coleira vermelhos e um círculo vermelho de 12 m no chão (todos veem).
     Quando um Animal (não NPC) entra no círculo, o cão ladra (todos ouvem; som feito por código) e o
-    Caçador vê uma seta amarela por cima desse Animal durante 3 s, através de tudo; o mesmo Animal só
-    volta a ser denunciado 8 s depois. O Animal recebe o aviso "O cão farejou-te!". Os outros Animais
-    não sabem quem foi.
+    Caçador recebe o aviso "O cão ladrou! Há um Animal na área do cão." — sabe que há alguém ali, mas
+    não qual nem onde exatamente (desde a v0.13.2 já não há seta; o servidor nem envia quem foi). O
+    mesmo Animal só volta a fazer ladrar 8 s depois. O Animal recebe o aviso "O cão farejou-te!".
   - **Rasteira** (F, Animais): a 2 m e só por trás (60° para cada lado), espera de 20 s. O Caçador leva
     o toque (0,5 s), cai (0,9 s), fica deitado 2,5 s e levanta-se em 1 s: nesse tempo não anda nem
     dispara e a recarga é interrompida. Os outros veem a animação (HitRecieve → Death → Death ao
@@ -370,6 +370,12 @@ marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 m
     sem erros. Outra partida com o Caçador a disparar terminou as 3 rondas por captura, também sem erros.
   - Desempenho (da etapa 5): Alta ~100 FPS, Média 129–156, Baixa ~214 com 2 jogos abertos neste PC.
   - Falta: o teste real com amigos em PCs diferentes e com voz verdadeira.
+
+- **v0.13.2 — o cão não revela qual Animal** (pedido do utilizador):
+  - Quando um Animal entra na área do cão, o cão ladra (todos ouvem) e o Caçador recebe só "O cão ladrou!
+    Há um Animal na área do cão.": sem seta amarela e sem nome. O servidor envia ao Caçador o Animal 0 (não
+    diz qual); só o próprio Animal recebe o seu id e o aviso "O cão farejou-te!". Protocolo 12.
+  - Testes: 131/131; verificado com 2 janelas (aviso sem seta no ecrã do Caçador).
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.

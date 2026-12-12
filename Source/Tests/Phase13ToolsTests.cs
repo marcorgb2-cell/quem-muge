@@ -14,6 +14,8 @@ namespace QuemMuge.Tests;
 /// <summary>Etapa 4 (v0.12): munições e recarga, cão de guarda e rasteira.</summary>
 public static class Phase13ToolsTests
 {
+    /// <summary>Animal num DogAlert: tipo (1 byte) + cão (int) + Animal (int).</summary>
+    private static int AlertAnimal(Outgoing o) => BitConverter.ToInt32(o.Packet.ToArray(), 5);
     private static Msg TypeOf(Outgoing o) => (Msg)o.Packet.ToArray()[0];
 
     private static Room Playing(int seed, Action<MatchSettings> tweak = null)
@@ -133,6 +135,7 @@ public static class Phase13ToolsTests
         Assert.True(m.Outbox.Any(o => o.To == 0 && TypeOf(o) == Msg.DogBark), "ladrar para todos");
         var alerts = m.Outbox.Where(o => TypeOf(o) == Msg.DogAlert).Select(o => o.To).OrderBy(x => x).ToList();
         Assert.Equal("1,2", string.Join(",", alerts), "alerta só ao Caçador e ao próprio Animal");
+        Assert.Equal("0,2", string.Join(",", m.Outbox.Where(o => TypeOf(o) == Msg.DogAlert).OrderBy(o => o.To).Select(o => AlertAnimal(o))), "o Caçador não sabe qual Animal foi (0); o Animal recebe o seu id");
         // Não volta a avisar antes de 8 s; depois sim.
         now = Run(room, now, 6);
         Assert.Equal(1, m.DogAlerts, "sem repetir antes de 8 s");
@@ -289,11 +292,12 @@ public static class Phase13ToolsTests
             await Until(() => dogs[0].Count == 1 && dogs[1].Count == 1, "os dois veem o cão");
             await Until(() => host.HunterStatus.DogLeft > 0, "estado com o cão ativo");
 
-            // O Animal aproxima-se do cão: o Caçador recebe o alerta com o id; o Animal também (é ele).
+            // O Animal aproxima-se do cão: o Caçador recebe o alerta sem saber quem (0); o Animal recebe o seu id.
             var dogPos = room.Match.Dogs[0].Position;
             Place(room, b.PlayerId, room.Simulation.Map.ResolveCollisions(dogPos + new Vector2(5, 0), 0.35f));
             await Until(() => alerts[0].Count == 1 && alerts[1].Count == 1, "alertas");
-            Assert.Equal(b.PlayerId, alerts[0][0]);
+            Assert.Equal(0, alerts[0][0], "o Caçador não sabe qual Animal foi");
+            Assert.Equal(b.PlayerId, alerts[1][0], "o Animal sabe que foi ele");
 
             // Rasteira por trás: os dois veem a queda.
             Place(room, b.PlayerId, hp + new Vector2(0, 1.4f));

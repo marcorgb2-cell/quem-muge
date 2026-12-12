@@ -70,35 +70,6 @@ public partial class RemoteActor : Node3D
         _highlight.Visible = true;
     }
 
-    private Node3D _dogMarker;
-    private double _dogMarkerUntil;
-
-    /// <summary>O cão de guarda farejou este Animal: seta amarela por cima, vista através de tudo (só Caçadores).</summary>
-    public void ShowDogMarker(float seconds)
-    {
-        if (_dogMarker == null)
-        {
-            var mat = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                NoDepthTest = true,
-                AlbedoColor = new Color(1f, 0.8f, 0.1f),
-                RenderPriority = 10,
-            };
-            _dogMarker = new MeshInstance3D
-            {
-                Name = "MarcadorCao",
-                Mesh = new CylinderMesh { TopRadius = 0.4f, BottomRadius = 0f, Height = 0.6f, RadialSegments = 4, Material = mat },
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            };
-            AddChild(_dogMarker);
-        }
-        _dogMarkerUntil = Time.GetTicksMsec() / 1000.0 + seconds;
-        _dogMarker.Visible = true;
-    }
-
-    public bool DogMarked => _dogMarker?.Visible == true;
-
     public static RemoteActor Create(int playerId, Role role, SpeciesInfo species, int variant)
     {
         var a = new RemoteActor { Name = $"Jogador_{playerId}", PlayerId = playerId, Role = role, Species = species, Variant = variant };
@@ -168,12 +139,5 @@ public partial class RemoteActor : Node3D
         Rotation = new Vector3(0, s.Yaw, 0);
         if (Time.GetTicksMsec() / 1000.0 >= _reactUntil) _animal?.UpdateLocomotion(s.Speed, RunSpeed);
         _hunter?.UpdateLocomotion(s.Speed, RunSpeed);
-        if (_dogMarker != null && _dogMarker.Visible)
-        {
-            double now = Time.GetTicksMsec() / 1000.0;
-            _dogMarker.Visible = now < _dogMarkerUntil;
-            _dogMarker.Position = new Vector3(0, Height + 0.9f + 0.15f * Mathf.Sin((float)now * 6f), 0);
-            _dogMarker.RotateY(dt * 3f);
-        }
     }
 }

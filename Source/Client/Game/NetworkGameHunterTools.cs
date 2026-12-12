@@ -167,11 +167,11 @@ public partial class NetworkGame
     {
         if (animalId == Client.PlayerId)
         {
-            ShowToast("O cão farejou-te! O Caçador sabe onde estás.", UiTheme.Danger, 3f);
+            ShowToast("O cão farejou-te! O Caçador sabe que há alguém perto do cão.", UiTheme.Danger, 3f);
             return;
         }
-        if (_remotes.TryGetValue(animalId, out var a)) a.ShowDogMarker(seconds);
-        if (Client.Me?.PlayingAs == Team.Hunter) ShowToast($"O cão farejou {Member(animalId)?.Name ?? "um Animal"}! (seta amarela)", UiTheme.Gold, 3f);
+        // Os Caçadores não sabem qual foi: só que há um Animal na área (círculo vermelho) deste cão.
+        if (Client.Me?.PlayingAs == Team.Hunter) ShowToast("O cão ladrou! Há um Animal na área do cão.", UiTheme.Gold, seconds);
         ToolEvent?.Invoke("alerta");
     }
 
