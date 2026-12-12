@@ -105,7 +105,7 @@ public partial class SettingsPanel : PanelContainer
         dev.AddItem("Predefinido do Windows");
         foreach (var d in GodotMicSource.Devices().Where(d => d != "Default")) dev.AddItem(d);
         for (int i = 0; i < dev.ItemCount; i++) if (dev.GetItemText(i) == _audio.InputDevice) dev.Select(i);
-        dev.ItemSelected += i => { _audio.InputDevice = i == 0 ? "" : dev.GetItemText((int)i); ApplyAudio(); _voice.RestartMic(); };
+        dev.ItemSelected += i => { _audio.InputDevice = i == 0 ? "" : dev.GetItemText((int)i); ApplyAudio(); }; // ApplyAudio já reinicia o microfone quando a escolha muda
         col.AddChild(Field("Microfone", dev));
 
         var mode = new OptionButton();

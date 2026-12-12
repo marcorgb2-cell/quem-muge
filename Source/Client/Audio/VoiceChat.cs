@@ -81,8 +81,12 @@ public partial class VoiceChat : Node
         prefs.Sanitize();
         AudioBuses.ApplyVolumes(prefs);
         InputSetup.SetTalkKey((Key)prefs.TalkKey);
-        if (Mic != null && Mic.IsReal && AudioServer.InputDevice != DeviceOrDefault(prefs.InputDevice)) RestartMic();
+        // Só reinicia quando o microfone ESCOLHIDO muda (não em cada mexida de um slider). Comparar com
+        // AudioServer.InputDevice reiniciava sem parar quando o escolhido não existe neste PC.
+        if (Mic != null && Mic.IsReal && DeviceOrDefault(prefs.InputDevice) != _micChoice) RestartMic();
     }
+
+    private string _micChoice = "";
 
     private static string DeviceOrDefault(string d) => string.IsNullOrEmpty(d) ? "Default" : d;
 
@@ -104,11 +108,25 @@ public partial class VoiceChat : Node
         }
         else
         {
-            string dev = DeviceOrDefault(Prefs.InputDevice);
-            if (GodotMicSource.Devices().Contains(dev)) AudioServer.InputDevice = dev;
+            _micChoice = DeviceOrDefault(Prefs.InputDevice);
+            ulong t0 = Time.GetTicksMsec();
+            var list = GodotMicSource.Devices();
+            GD.Print($"[microfone] dispositivos ({Time.GetTicksMsec() - t0} ms): {string.Join(" | ", list)}");
+            string dev = list.Contains(_micChoice) ? _micChoice : "Default";
+            if (dev != _micChoice) GD.Print($"[microfone] '{_micChoice}' não existe neste PC; uso o predefinido do Windows.");
+            if (AudioServer.InputDevice != dev)
+            {
+                t0 = Time.GetTicksMsec();
+                GD.Print($"[microfone] a mudar para {dev}…");
+                AudioServer.InputDevice = dev;
+                GD.Print($"[microfone] mudado ({Time.GetTicksMsec() - t0} ms)");
+            }
             Mic = new GodotMicSource();
         }
+        ulong t1 = Time.GetTicksMsec();
+        if (Mic.IsReal) GD.Print("[microfone] a ligar…");
         MicError = Mic.Start(this);
+        if (Mic.IsReal) GD.Print($"[microfone] ligado: {AudioServer.InputDevice} ({Time.GetTicksMsec() - t1} ms)");
         if (MicError != null) GD.PrintErr("[voz] " + MicError);
         _incoming.Clear();
     }

@@ -4,9 +4,10 @@ config_version=5
 
 [application]
 
+run/flush_stdout_on_print=true
 config/name="Quem Muge?"
 config/description="Jogo multiplayer 3D: Caçadores contra Animais escondidos entre NPCs."
-config/version="0.13.2"
+config/version="0.13.3"
 run/main_scene="res://Main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="QuemMuge"

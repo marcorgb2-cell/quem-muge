@@ -376,6 +376,15 @@ marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 m
     Há um Animal na área do cão.": sem seta amarela e sem nome. O servidor envia ao Caçador o Animal 0 (não
     diz qual); só o próprio Animal recebe o seu id e o aviso "O cão farejou-te!". Protocolo 12.
   - Testes: 131/131; verificado com 2 janelas (aviso sem seta no ecrã do Caçador).
+- **v0.13.3 — trocar de microfone sem bloquear** (um amigo, Windows 10, ficava com o jogo sem responder nas
+  definições ao mudar o microfone; não reproduzido neste PC):
+  - O microfone só é reiniciado quando a escolha muda. Antes comparava-se com AudioServer.InputDevice, que
+    só muda uns instantes depois (o Windows troca em segundo plano) ou nunca, se o microfone guardado já não
+    existe: cada mexida numa barra das definições voltava a abrir o microfone. Escolher um microfone
+    reiniciava-o duas vezes; agora uma. Microfone guardado que não existe → usa o predefinido do Windows.
+  - Registo: o log (%APPDATA%\QuemMuge\logs\godot.log) mostra cada passo ([microfone] dispositivos / a mudar /
+    ligado, com tempos) e é escrito logo (flush_stdout_on_print), para se ver onde parou se voltar a bloquear.
+  - Diagnóstico --qm-trocar-microfone. Testes 131/131; trocas de 25–70 ms no menu e na sala, sem travagens.
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.

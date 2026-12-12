@@ -29,7 +29,8 @@ namespace QuemMuge.Client;
 /// --qm-abrir-som (abre as definições de som no lobby), --qm-cacar[=npc] (Caçador automático),
 /// --qm-captura-em=menu|resultados|final (menu, fim de ronda, lobby depois da partida),
 /// --qm-abrir-som[=som|jogadores|graficos|controlos] (abre as definições nesse separador),
-/// --qm-coco=&lt;s&gt; (Animal deixa um coco de N em N segundos), --qm-papel=... (abre o modo de teste).
+/// --qm-coco=&lt;s&gt; (Animal deixa um coco de N em N segundos), --qm-papel=... (abre o modo de teste),
+/// --qm-trocar-microfone (com --qm-abrir-som: troca de microfone de 2 em 2 s e mede travagens).
 /// </summary>
 public partial class App : Node
 {
@@ -269,6 +270,33 @@ public partial class App : Node
             if (wasCaptured && IsInstanceValid(over) && over is NetworkGame) Input.MouseMode = Input.MouseModeEnum.Captured;
         };
         over.AddChild(layer);
+        if (_args.ContainsKey("trocar-microfone")) _ = CycleMicrophones(panel);
+    }
+
+    /// <summary>Diagnóstico (<c>--qm-trocar-microfone</c>): troca de microfone nas definições de 2 em 2 s e mede travagens.</summary>
+    private async Task CycleMicrophones(SettingsPanel panel)
+    {
+        var dev = FindChild<OptionButton>(panel);
+        GD.Print($"[trocar] {dev?.ItemCount ?? 0} opções");
+        for (int k = 0; dev != null && k < 8 && IsInstanceValid(dev); k++)
+        {
+            await ToSignal(GetTree().CreateTimer(2), SceneTreeTimer.SignalName.Timeout);
+            int i = (k + 1) % dev.ItemCount;
+            ulong t0 = Time.GetTicksMsec();
+            dev.Select(i);
+            dev.EmitSignal(OptionButton.SignalName.ItemSelected, i);
+            GD.Print($"[trocar] {dev.GetItemText(i)}: {Time.GetTicksMsec() - t0} ms; em uso {AudioServer.InputDevice}; erro {Voice.MicError}");
+            ulong worst = 0, last = Time.GetTicksMsec();
+            for (int f = 0; f < 60; f++) { await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); ulong n = Time.GetTicksMsec(); worst = Math.Max(worst, n - last); last = n; }
+            GD.Print($"[trocar] pior frame a seguir: {worst} ms; nível {Voice.MeterLevel:0.000}");
+        }
+        GD.Print("[trocar] fim");
+    }
+
+    private static T FindChild<T>(Node n) where T : Node
+    {
+        foreach (Node c in n.GetChildren()) { if (c is T t) return t; var r = FindChild<T>(c); if (r != null) return r; }
+        return null;
     }
 
     // ---------- Alojar / entrar ----------
