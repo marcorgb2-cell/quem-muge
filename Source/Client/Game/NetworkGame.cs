@@ -209,7 +209,7 @@ public partial class NetworkGame : Node3D
         _meter.Level = Voice.MeterLevel;
         _meter.Live = Voice.MicLive;
         string mode = Voice.Prefs.Mode == MicMode.AlwaysOn ? "Microfone: sempre ligado" : $"Microfone: mantém {InputSetup.KeyName((Key)Voice.Prefs.TalkKey)} para falar";
-        _micLabel.Text = Voice.Mic == null ? "Microfone desligado" : Voice.MicError ?? (Voice.Transmitting ? mode + " · a transmitir" : mode);
+        _micLabel.Text = Voice.Mic == null ? "Microfone desligado" : Voice.Mic is BlockedMicSource ? "Microfone não suportado — escolhe outro nas Definições (Esc)" : Voice.MicError ?? (Voice.Transmitting ? mode + " · a transmitir" : mode);
 
         var ch = Client.Challenge;
         _challengePanel.Visible = ch != null;

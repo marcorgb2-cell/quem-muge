@@ -50,6 +50,7 @@ public partial class App : Node
 
     public override void _Ready()
     {
+        MicGuard.Install();
         _args = OS.GetCmdlineUserArgs().Where(a => a.StartsWith("--qm-"))
             .Select(a => a[5..].Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "");
         if (_args.TryGetValue("perfil", out var prof)) Profile.OverridePath = prof;
@@ -271,6 +272,7 @@ public partial class App : Node
         };
         over.AddChild(layer);
         if (_args.ContainsKey("trocar-microfone")) _ = CycleMicrophones(panel);
+        if (_args.ContainsKey("simular-micro-mau")) _ = SimulateBadMicrophone(panel);
     }
 
     /// <summary>Diagnóstico (<c>--qm-trocar-microfone</c>): troca de microfone nas definições de 2 em 2 s e mede travagens.</summary>
@@ -291,6 +293,24 @@ public partial class App : Node
             GD.Print($"[trocar] pior frame a seguir: {worst} ms; nível {Voice.MeterLevel:0.000}");
         }
         GD.Print("[trocar] fim");
+    }
+
+    /// <summary>Teste (<c>--qm-simular-micro-mau</c>): imita o erro do motor de um microfone com mais de 2 canais.</summary>
+    private async Task SimulateBadMicrophone(SettingsPanel panel)
+    {
+        await ToSignal(GetTree().CreateTimer(2), SceneTreeTimer.SignalName.Timeout);
+        GD.Print($"[simular] antes: {Voice.Mic?.GetType().Name}; erro {Voice.MicError}");
+        for (int i = 0; i < 50; i++) GD.PushError("WASAPI: " + MicGuard.ChannelError + "!");
+        await ToSignal(GetTree().CreateTimer(1), SceneTreeTimer.SignalName.Timeout);
+        GD.Print($"[simular] depois: {Voice.Mic?.GetType().Name}; erro {Voice.MicError}");
+        GetViewport().GetTexture().GetImage().SavePng(_args.GetValueOrDefault("screenshot", "user://micro.png"));
+        var dev = FindChild<OptionButton>(panel);
+        int other = dev.Selected == 2 ? 1 : 2;
+        dev.Select(other);
+        dev.EmitSignal(OptionButton.SignalName.ItemSelected, other);
+        await ToSignal(GetTree().CreateTimer(1), SceneTreeTimer.SignalName.Timeout);
+        GD.Print($"[simular] outro microfone: {Voice.Mic?.GetType().Name} {Voice.Mic?.Description}; erro {Voice.MicError ?? "nenhum"}");
+        GD.Print("[simular] fim");
     }
 
     private static T FindChild<T>(Node n) where T : Node

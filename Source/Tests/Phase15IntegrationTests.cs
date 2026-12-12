@@ -79,8 +79,22 @@ public static class Phase15IntegrationTests
     }
 
     [Test]
-    public static void NewRound_ResetsAmmoDogsStunsMissionsButDayContinues()
+    public static void BadMicrophone_EngineErrorIsCaught()
     {
+        // Microfone com mais de 2 canais: o motor repete este erro sem parar; o jogo tem de o apanhar.
+        QuemMuge.Client.Audio.MicGuard.Install();
+        QuemMuge.Client.Audio.MicGuard.TakeChannelErrors();
+        for (int i = 0; i < 3; i++) GD.PushError("WASAPI: " + QuemMuge.Client.Audio.MicGuard.ChannelError + "!");
+        GD.PushError("outro erro qualquer");
+        Assert.Equal(3, QuemMuge.Client.Audio.MicGuard.TakeChannelErrors(), "conta só o erro dos canais");
+        Assert.Equal(0, QuemMuge.Client.Audio.MicGuard.TakeChannelErrors(), "e recomeça do zero");
+        var msg = QuemMuge.Client.Audio.VoiceChat.ChannelsMessage("Microphone Array (Realtek)");
+        Assert.True(msg.Contains("Microphone Array (Realtek)") && msg.Contains("2 canais"), msg);
+        Assert.True(QuemMuge.Client.Audio.VoiceChat.ChannelsMessage("Default").Contains("predefinido do Windows"));
+    }
+
+    [Test]
+    public static void NewRound_ResetsAmmoDogsStunsMissionsButDayContinues()    {
         var room = Playing(21, tweak: s => { s.Rounds = 2; s.DayCycleMinutes = 5; });
         var m1 = room.Match;
         int h = Hunters(room)[0];

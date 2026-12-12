@@ -385,6 +385,16 @@ marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 m
   - Registo: o log (%APPDATA%\QuemMuge\logs\godot.log) mostra cada passo ([microfone] dispositivos / a mudar /
     ligado, com tempos) e é escrito logo (flush_stdout_on_print), para se ver onde parou se voltar a bloquear.
   - Diagnóstico --qm-trocar-microfone. Testes 131/131; trocas de 25–70 ms no menu e na sala, sem travagens.
+- **v0.13.4 — microfone com mais de 2 canais** (causa real do bloqueio do amigo, encontrada no log dele: 1,9
+  milhões de linhas "WASAPI: unsupported channel count in microphone!", 216 MB). O Godot só aceita
+  microfones de 1 ou 2 canais (os "Microphone Array" de portátil costumam ter 4) e repete o erro sem parar.
+  - Client/Audio/MicGuard.cs: Logger do motor (OS.AddLogger) conta esse erro; o VoiceChat desliga esse
+    microfone no frame seguinte (BlockedMicSource) e mostra como resolver: escolher outro microfone ou, no
+    Windows, Som → Gravação → Propriedades → Avançadas → formato de 2 canais. O microfone fica marcado como
+    mau até ser escolhido outra vez nas definições. Na partida: "Microfone não suportado — escolhe outro nas
+    Definições"; ao gravar o som do animal aparece a mesma explicação.
+  - Teste novo (132) e simulação --qm-simular-micro-mau (com --qm-abrir-som): bloqueado em 1 frame, outro
+    microfone volta a funcionar. Não testado com um microfone de 4 canais verdadeiro (não há neste PC).
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.

@@ -87,6 +87,31 @@ public partial class VoiceChat : Node
     }
 
     private string _micChoice = "";
+    /// <summary>Microfones que o jogo não consegue usar neste PC (até serem escolhidos outra vez nas definições).</summary>
+    private readonly HashSet<string> _badMics = new();
+
+    /// <summary>Escolhido nas definições: volta a experimentar esse microfone, mesmo que antes tenha falhado.</summary>
+    public void ForgetBadMic(string device) => _badMics.Remove(DeviceOrDefault(device));
+
+    public static string MicName(string device) => device == "Default" ? "predefinido do Windows" : $"«{device}»";
+
+    public static string ChannelsMessage(string device) =>
+        $"O microfone {MicName(device)} não funciona no jogo: tem mais de 2 canais de som. Escolhe outro microfone " +
+        "aqui, ou no Windows: Painel de controlo → Som → Gravação → esse microfone → Propriedades → Avançadas → " +
+        "escolhe um formato de \"2 canais\" e volta a escolhê-lo aqui.";
+
+    /// <summary>O motor não aceita este microfone: desliga-o já (senão o erro repete-se sem parar e o jogo bloqueia).</summary>
+    private void BlockMic()
+    {
+        _badMics.Add(_micChoice);
+        Mic?.Stop();
+        Mic = new BlockedMicSource(_micChoice, ChannelsMessage(_micChoice));
+        MicError = Mic.Start(this);
+        _incoming.Clear();
+        MeterLevel = 0;
+        Transmitting = false;
+        GD.PrintErr("[microfone] desligado: " + MicError);
+    }
 
     private static string DeviceOrDefault(string d) => string.IsNullOrEmpty(d) ? "Default" : d;
 
@@ -109,6 +134,13 @@ public partial class VoiceChat : Node
         else
         {
             _micChoice = DeviceOrDefault(Prefs.InputDevice);
+            if (_badMics.Contains(_micChoice))
+            {
+                Mic = new BlockedMicSource(_micChoice, ChannelsMessage(_micChoice));
+                MicError = Mic.Start(this);
+                return;
+            }
+            MicGuard.TakeChannelErrors(); // esquece erros de um microfone anterior
             ulong t0 = Time.GetTicksMsec();
             var list = GodotMicSource.Devices();
             GD.Print($"[microfone] dispositivos ({Time.GetTicksMsec() - t0} ms): {string.Join(" | ", list)}");
@@ -163,7 +195,8 @@ public partial class VoiceChat : Node
         if (frames == null) return;
         var (first, last) = RecordingTools.SoundSpan(frames, threshold);
         string error = null;
-        if (first < 0) error = "Não se ouviu nada. Fala mais alto ou aumenta o ganho do microfone nas definições.";
+        if (Mic is BlockedMicSource) error = MicError;
+        else if (first < 0) error = "Não se ouviu nada. Fala mais alto ou aumenta o ganho do microfone nas definições.";
         else if (RecordingTools.DurationSeconds(last - first + 1) < RecordingTools.MinSeconds)
             error = $"Demasiado curto: o som tem de durar pelo menos {RecordingTools.MinSeconds:0.0} s.";
         else
@@ -185,6 +218,7 @@ public partial class VoiceChat : Node
         bool inRoom = Client != null && Client.Status == ClientStatus.Online && Client.Room != null;
         bool challenge = Client?.Challenge != null;
         WantsToTalk = Prefs.Mode == MicMode.AlwaysOn || Input.IsActionPressed(InputSetup.Talk);
+        if (MicGuard.TakeChannelErrors() >= 3 && Mic is GodotMicSource) BlockMic(); // com o microfone mau são centenas por frame
 
         if (Mic != null)
         {
