@@ -310,8 +310,9 @@ public sealed partial class WorldMap
             _features.Add(new Feature(_features.Count, kind, p, radius, yaw, scale));
         void AddObstacle(ObstacleKind kind, int variant, Vector2 p, float radius, float yaw, float scale)
         {
+            if (kind == ObstacleKind.Rock) radius = RockRadius(variant, scale); // tamanho real do modelo
             _obstacles.Add(new Obstacle(kind, variant, p, radius, yaw, scale));
-            AddSolid(p, radius);
+            AddSolid(SolidCenter(kind, variant, p, yaw, scale), radius);
         }
         Vector2? Find(Func<Vector2> where, float radius, float free, float waterMargin = 1.5f, int tries = 40)
         {
@@ -373,7 +374,7 @@ public sealed partial class WorldMap
             if (p.DistanceTo(Cabin.Center) < Cabin.BlendRadius) return;
             if (InWater(p, radius + 1.5f)) return;
             foreach (var o in _obstacles)
-                if (p.DistanceTo(o.Position) < o.Radius + radius + 2.2f) return; // passagem entre obstáculos
+                if (p.DistanceTo(SolidCenter(o)) < o.Radius + radius + 2.2f) return; // passagem entre obstáculos
             int variant = kind == ObstacleKind.Rock ? rng.Next(3) : rng.Next(5);
             AddObstacle(kind, variant, p, radius, Rand(0, MathF.Tau), scale);
         }

@@ -213,7 +213,7 @@ public static class Phase2Tests
         for (int i = 0; i < 180; i++)
         {
             s = Movement.Step(s, In(new Vector2(0, 1), yaw), p, map);
-            Assert.True(s.Position.DistanceTo(tree.Position) >= tree.Radius + p.Radius - 1e-3f, "não entra na árvore");
+            Assert.True(s.Position.DistanceTo(WorldMap.SolidCenter(tree)) >= tree.Radius + p.Radius - 1e-3f, "não entra na árvore");
         }
         var e = new MoverState { Position = new Vector2(0, WorldMap.PlayRadius - 3f) };
         for (int i = 0; i < 300; i++) e = Movement.Step(e, In(new Vector2(0, 1), MathF.PI), p, map);

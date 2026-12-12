@@ -68,6 +68,14 @@ public partial class MainMenu : Control
         var sandbox = new Button { Text = "Treinar sozinho", TooltipText = "Modo de teste sem rede: experimenta o Caçador e os animais" };
         sandbox.Pressed += () => SandboxRequested?.Invoke();
         nameRow.AddChild(sandbox);
+        var quit = new Button { Text = "Sair do jogo", TooltipText = "Fecha o jogo (se estiveres a alojar um servidor, ele também fecha)" };
+        quit.Pressed += () =>
+        {
+            // Igual a fechar a janela: o jogo guarda o perfil e fecha o servidor como de costume.
+            GetTree().Root.PropagateNotification((int)NotificationWMCloseRequest);
+            GetTree().Quit();
+        };
+        nameRow.AddChild(quit);
         nameCard.AddChild(nameRow);
         root.AddChild(nameCard);
 

@@ -395,6 +395,23 @@ marcador 3 s; rasteira a 2 m e só por trás; ciclo automático = um dia em 20 m
     Definições"; ao gravar o som do animal aparece a mesma explicação.
   - Teste novo (132) e simulação --qm-simular-micro-mau (com --qm-abrir-som): bloqueado em 1 frame, outro
     microfone volta a funcionar. Não testado com um microfone de 4 canais verdadeiro (não há neste PC).
+- **v0.14.0 — 4 mudanças pedidas** (protocolo 13; não joga com versões anteriores):
+  - **Sair do jogo**: botão no menu principal (fecha como a janela: guarda o perfil e fecha o servidor).
+  - **NPCs mais vivos**: 22% dos passeios são a correr (e mais longe); de 30 a 70 s, cada NPC pode ir fazer
+    uma missão da sua espécie a menos de 25 m (14% das vezes que acaba uma pausa). Chega, fica parado com
+    a mesma animação e efeitos que um jogador (ActionStart/ActionEnd com o id do NPC); sem pontos. Se for
+    atingido a meio, larga a missão e foge. Os Animais sem ligação não fazem missões. NpcBrain.cs (modos
+    ToMission/Acting), MatchMissions.cs (PickNpcMission, NpcMissionTick).
+  - **Caçador trancado 8 s**: no início de cada ronda a porta da cabana fica fechada e nem os Caçadores
+    passam (WorldMap.HunterDoorLocked, servidor e previsão do cliente); o tempo da ronda corre na mesma
+    (valores do temporizador sem alterações). MatchStatus leva DoorLockLeft; o Caçador vê "Estás trancado
+    na cabana — a porta abre em N s" e depois "A porta abriu!"; os Animais são avisados no início.
+  - **Colisões**: rochas medidas nos modelos — raio 1,40/1,40/1,55 × escala (antes 0,9) e centro deslocado
+    como o desenho (a 3.ª rocha está 0,85 m para um lado), também nos tiros. Arbustos: só o miolo é sólido
+    (0,45 × escala, antes 0,7): já se passa entre dois arbustos quando há espaço à vista. O mapa muda um
+    pouco (a colocação usa as colisões novas).
+  - Testes: 136 (4 novos em Phase16ChangesTests). Duas janelas: porta fechada aos 3 s, Caçador cá fora aos
+    11 s; as duas janelas viram as mesmas 6 missões de NPCs em 2 min; botão Sair no menu.
 ### Limitações conhecidas (fase 7)
 - Ainda não houve uma partida com PCs diferentes nem com voz real ao microfone: só o utilizador o pode fazer.
 - Com perda de pacotes a voz perde blocos (disfarçados pelo amortecedor); não é reenviada, para não atrasar.

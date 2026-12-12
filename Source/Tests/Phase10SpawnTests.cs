@@ -123,6 +123,7 @@ public static class Phase10SpawnTests
             Assert.Equal(null, room.StartMatch(1, seed * 7919));
             room.Update(0);
             var map = room.Simulation.Map;
+            map.HunterDoorLocked = false; // aqui só interessa o sítio onde nascem (a porta trancada tem teste próprio)
             foreach (var pl in room.Simulation.Players.Values)
             {
                 total++;

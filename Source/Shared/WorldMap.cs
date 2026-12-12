@@ -42,10 +42,39 @@ public sealed partial class WorldMap
     public const float AnimalSpawnCabinDistance = 20f;
 
     public int Seed { get; }
+    /// <summary>A porta da cabana está trancada: nem os Caçadores passam (início de cada ronda).</summary>
+    public bool HunterDoorLocked { get; set; }
     public IReadOnlyList<Obstacle> Obstacles => _obstacles;
     public IReadOnlyList<Decor> Decor => _decor;
-    /// <summary>Raio de colisão de um arbusto por unidade de escala (o desenho tem ~0,8 m de raio por unidade).</summary>
-    public const float BushRadiusPerScale = 0.7f;
+    /// <summary>
+    /// Raio de colisão de um arbusto por unidade de escala: só o miolo denso (medido no modelo: metade
+    /// das folhas junto ao chão fica a menos de ~0,45 m por unidade). Antes era 0,7 (quase até à ponta
+    /// das folhas) e não se passava entre dois arbustos mesmo com espaço à vista.
+    /// </summary>
+    public const float BushRadiusPerScale = 0.45f;
+
+    /// <summary>
+    /// Base de cada modelo de rocha (Rock_Medium_1..3), medida nos modelos à altura do chão: raio e
+    /// centro (o desenho não está centrado na origem; a 3.ª rocha está 0,85 m para um lado), por
+    /// unidade de escala. Antes usava-se 0,9 × escala na origem: entrava-se nas rochas e batia-se no ar.
+    /// </summary>
+    public static readonly (float Radius, float OffsetX, float OffsetZ)[] RockShape =
+        { (1.40f, -0.11f, 0.34f), (1.40f, -0.19f, 0.08f), (1.55f, -0.11f, 0.85f) };
+
+    /// <summary>Raio de colisão de uma rocha (variante, escala).</summary>
+    public static float RockRadius(int variant, float scale) => RockShape[variant % RockShape.Length].Radius * scale;
+
+    /// <summary>Centro da colisão de um obstáculo (nas rochas, o centro do desenho rodado com a rocha).</summary>
+    public static Vector2 SolidCenter(ObstacleKind kind, int variant, Vector2 position, float yaw, float scale)
+    {
+        if (kind != ObstacleKind.Rock) return position;
+        var (_, ox, oz) = RockShape[variant % RockShape.Length];
+        // Igual à rotação do desenho (Basis(Vector3.Up, yaw)): x' = x·cos + z·sin, z' = −x·sin + z·cos.
+        float c = MathF.Cos(yaw), sn = MathF.Sin(yaw);
+        return position + new Vector2(ox * c + oz * sn, -ox * sn + oz * c) * scale;
+    }
+
+    public static Vector2 SolidCenter(Obstacle o) => SolidCenter(o.Kind, o.Variant, o.Position, o.Yaw, o.Scale);
     /// <summary>Tudo o que trava o movimento em forma de círculo: obstáculos, arbustos, cepos, móveis da cabana…</summary>
     public IReadOnlyList<(Vector2 Position, float Radius)> Solids => _solids;
     /// <summary>Paredes da cabana e troncos caídos (travam o movimento).</summary>
@@ -63,7 +92,7 @@ public sealed partial class WorldMap
     // Grelha espacial dos obstáculos para colisões rápidas.
     private const float Cell = 8f;
     /// <summary>Maior raio de um sólido circular (rochas grandes das formações rochosas).</summary>
-    private const float MaxSolidRadius = 2.6f;
+    private const float MaxSolidRadius = 4f;
     private readonly Dictionary<(int, int), List<int>> _grid = new();
 
     public WorldMap(int seed)
@@ -141,7 +170,7 @@ public sealed partial class WorldMap
         }
         foreach (var w in _walls)
         {
-            if (w.HunterDoor && hunter) continue;
+            if (w.HunterDoor && hunter && !HunterDoorLocked) continue;
             if (p.DistanceTo(ClosestOnSegment(p, w.A, w.B)) < w.HalfThickness + radius) return false;
         }
         foreach (var lake in _lakes)
@@ -174,7 +203,7 @@ public sealed partial class WorldMap
             }
             foreach (var w in _walls)
             {
-                if (w.HunterDoor && hunter) continue;
+                if (w.HunterDoor && hunter && !HunterDoorLocked) continue;
                 Vector2 q = ClosestOnSegment(p, w.A, w.B);
                 Vector2 d = p - q;
                 float min = w.HalfThickness + radius;
@@ -218,7 +247,7 @@ public sealed partial class WorldMap
             bool changed = false;
             foreach (var w in _walls)
             {
-                if (w.HunterDoor && hunter) continue;
+                if (w.HunterDoor && hunter && !HunterDoorLocked) continue;
                 if (!SegmentsCross(from, to, w.A, w.B)) continue;
                 Vector2 u = (w.B - w.A).Normalized();
                 to = from + u * (to - from).Dot(u);

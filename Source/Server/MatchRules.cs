@@ -84,6 +84,7 @@ public sealed partial class MatchRules
         _rng = new Random(seed ^ 0x5bd1e995);
         TimeLeft = Math.Min(Settings.InitialTimeSec, Settings.MaxTimeSec);
         SpawnHerds();
+        Sim.Map.HunterDoorLocked = true; // o Caçador começa trancado na cabana
     }
 
     /// <summary>
@@ -118,6 +119,8 @@ public sealed partial class MatchRules
                     Params = MoverParams.For(Role.Animal, Settings, species),
                     Brain = new NpcBrain(center, new Random(_rng.Next())),
                 };
+                var who = npc;
+                npc.Brain.MissionPicker = (from, rng) => PickNpcMission(who, from, rng);
                 npc.State.Position = pos;
                 npc.State.Height = Sim.Map.HeightAt(pos);
                 npc.State.Yaw = yaw;
@@ -156,8 +159,12 @@ public sealed partial class MatchRules
 
         TimeLeft -= dt;
         Elapsed += dt;
+        Sim.Map.HunterDoorLocked = DoorLockLeft > 0;
         foreach (var n in Npcs)
+        {
             n.State = Movement.Step(n.State, n.Brain.Think(n.State, dt), n.Params, Sim.Map);
+            NpcMissionTick(n, now);
+        }
 
         // Animal sem ligação: o servidor controla-o como um NPC até voltar (decisão aprovada).
         foreach (var p in Sim.Players.Values.Where(p => p.Role == Role.Animal))
@@ -213,8 +220,14 @@ public sealed partial class MatchRules
             End(Winner.Animals, "O tempo acabou: os Animais sobreviveram!");
     }
 
+    /// <summary>Segundos em que o Caçador fica trancado na cabana no início de cada ronda.</summary>
+    public const float HunterLockSec = 8f;
+    /// <summary>Quanto falta para a porta da cabana abrir (0 = aberta).</summary>
+    public float DoorLockLeft => Winner == Winner.None ? Math.Max(0f, HunterLockSec - Elapsed) : 0f;
+
     private void End(Winner w, string reason)
     {
+        Sim.Map.HunterDoorLocked = false;
         Winner = w;
         EndReason = reason;
         TimeLeft = Math.Max(0, TimeLeft);
@@ -320,8 +333,9 @@ public sealed partial class MatchRules
         foreach (var ob in Sim.Map.Obstacles)
         {
             float h = ob.Kind == ObstacleKind.Rock ? ob.Radius * 1.4f : 14f;
-            float baseY = Sim.Map.HeightAt(ob.Position) - 1f;
-            if (RayCylinder(origin, dir, ob.Position, ob.Radius, baseY, baseY + h + 1f, out float d) && d < best)
+            var oc = WorldMap.SolidCenter(ob);
+            float baseY = Sim.Map.HeightAt(oc) - 1f;
+            if (RayCylinder(origin, dir, oc, ob.Radius, baseY, baseY + h + 1f, out float d) && d < best)
             { best = d; kind = HitKind.World; target = 0; }
         }
         // Paredes, telhado e chaminé da cabana.

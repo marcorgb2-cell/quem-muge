@@ -235,9 +235,35 @@ public partial class NetworkGame
 
     // ---------- Ecrã ----------
 
+    // ---------- Porta trancada no início da ronda ----------
+
+    private int _lockShown = -1;
+
+    /// <summary>Segundos até a porta abrir, segundo o último estado do servidor (0 = aberta).</summary>
+    public float DoorLockLeft => Client.MatchState is { } st && st.MatchId == Client.Room?.MatchId && !InIntermission
+        ? Math.Max(0f, st.DoorLockLeft - (float)(Client.Now - st.ReceivedAt)) : 0f;
+
+    /// <summary>Tranca a porta na previsão do movimento e no desenho, e avisa o Caçador (e os Animais) da contagem.</summary>
+    private void UpdateDoorLock()
+    {
+        float left = DoorLockLeft;
+        bool locked = left > 0;
+        Map.HunterDoorLocked = locked;
+        foreach (var d in GetTree().GetNodesInGroup(World.CabinDoor.DoorGroup)) if (d is World.CabinDoor door) door.Locked = locked;
+        int secs = locked ? (int)MathF.Ceiling(left) : 0;
+        if (secs == _lockShown) return;
+        bool first = _lockShown < 0;
+        _lockShown = secs;
+        bool hunter = Client.Me?.PlayingAs == Team.Hunter && !IsSpectator;
+        if (locked && hunter) ShowToast($"Estás trancado na cabana — a porta abre em {secs} s", UiTheme.Gold, 1.2f);
+        else if (locked && first) ShowToast($"O Caçador está trancado na cabana durante {secs} s — esconde-te!", UiTheme.Gold, 3f);
+        else if (!locked && !first && hunter) ShowToast("A porta abriu! Vai caçar!", UiTheme.Gold, 2f);
+    }
+
     private void UpdateToolsUi()
     {
         if (_ammoLabel == null) return;
+        UpdateDoorLock();
         if (Client.HasDayTime)
         {
             float h = Client.DayHour;

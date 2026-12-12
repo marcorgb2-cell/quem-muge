@@ -35,6 +35,8 @@ public partial class NetworkGame
     /// <summary>Automação/testes: missões cumpridas neste cliente e ações vistas de outros.</summary>
     public int MissionsCompletedHere { get; private set; }
     public int ActionsSeen { get; private set; }
+    /// <summary>Ações de NPCs vistas (disfarce: os NPCs também fazem missões).</summary>
+    public int NpcActionsSeen { get; private set; }
     /// <summary>Uma ação de um Animal começou a ser mostrada (automação: capturas).</summary>
     public event Action<ActionInfo> ActionShown;
 
@@ -170,8 +172,11 @@ public partial class NetworkGame
         GD.Print($"[missao] recusada: {why}");
     }
 
+    /// <summary>Quem está a fazer a ação: o jogador local, outro jogador ou um NPC (os NPCs também fazem missões).</summary>
+    private RemoteActor ActorOf(int id) => _remotes.GetValueOrDefault(id) ?? _npcs.GetValueOrDefault(id);
+
     private AnimalVisual BodyOf(int playerId) =>
-        playerId == Client.PlayerId ? Player?.AnimalBody : _remotes.GetValueOrDefault(playerId)?.AnimalBody;
+        playerId == Client.PlayerId ? Player?.AnimalBody : ActorOf(playerId)?.AnimalBody;
 
     private void OnActionStarted(ActionInfo a)
     {
@@ -185,8 +190,9 @@ public partial class NetworkGame
             if (Player != null) Player.Frozen = true;
             GD.Print($"[missao] a fazer {a.MissionId} ({a.Duration:0.0} s)");
         }
+        else if (a.PlayerId >= NetConfig.NpcIdBase) { NpcActionsSeen++; GD.Print($"[npc] #{a.PlayerId - NetConfig.NpcIdBase} {m.Doing}"); }
         else ActionsSeen++;
-        ActionShown?.Invoke(a);
+        if (a.PlayerId < NetConfig.NpcIdBase) ActionShown?.Invoke(a);
         BodyOf(a.PlayerId)?.StartAction(m.Style, a.Duration);
         StartActionFx(a, m);
     }
@@ -285,7 +291,7 @@ public partial class NetworkGame
     private void StartActionFx(ActionInfo a, MissionDef m)
     {
         if (_actionFx.Remove(a.PlayerId, out var old) && GodotObject.IsInstanceValid(old)) old.QueueFree();
-        Node3D body = a.PlayerId == Client.PlayerId ? Player : _remotes.GetValueOrDefault(a.PlayerId);
+        Node3D body = a.PlayerId == Client.PlayerId ? Player : ActorOf(a.PlayerId);
         if (body == null) return;
         var sp = (body as LocalPlayer)?.Species ?? (body as RemoteActor)?.Species;
         float h = sp?.Height ?? 1f;

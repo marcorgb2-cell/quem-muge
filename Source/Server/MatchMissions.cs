@@ -97,6 +97,50 @@ public sealed partial class MatchRules
         Outbox.Add(new Outgoing(0, new PacketWriter(Msg.ActionEnd).Int(playerId).Bool(false), true));
     }
 
+    // ---------- NPCs também fazem missões (disfarce) ----------
+
+    /// <summary>Distância máxima a que um NPC vai fazer uma missão.</summary>
+    public const float NpcMissionRange = 25f;
+    /// <summary>NPCs a meio de uma ação (para avisar todos quando acaba).</summary>
+    private readonly HashSet<int> _npcActing = new();
+    /// <summary>Ações de NPCs começadas nesta ronda (testes).</summary>
+    public int NpcActionsStarted { get; private set; }
+
+    /// <summary>Uma missão ao acaso da espécie deste NPC, com sítio a menos de <see cref="NpcMissionRange"/>.</summary>
+    private (int, Vector2)? PickNpcMission(SimNpc n, Vector2 from, Random rng)
+    {
+        var options = MissionCatalog.All.Where(m => MissionCatalog.Allowed(m, n.SpeciesId)).ToList();
+        for (int k = 0; k < 4 && options.Count > 0; k++)
+        {
+            var m = options[rng.Next(options.Count)];
+            if (MissionCatalog.Nearest(m, Sim.Map, from) is Vector2 t && t.DistanceTo(from) < NpcMissionRange) return (m.Id, t);
+        }
+        return null;
+    }
+
+    /// <summary>Chegou ao sítio da missão: começa (igual a um jogador); acabou ou fugiu: avisa todos.</summary>
+    private void NpcMissionTick(SimNpc n, double now)
+    {
+        var b = n.Brain;
+        if (b.Current == NpcBrain.Mode.ToMission && MissionCatalog.Get(b.MissionId) is { } m
+            && MissionCatalog.TargetNear(m, Sim.Map, n.State.Position, n.Params.Radius) is Vector2 target)
+        {
+            if (m.Style is not (ActionStyle.Sleep or ActionStyle.Watch or ActionStyle.Roll))
+            {
+                var d = target - n.State.Position;
+                if (d.LengthSquared() > 0.01f) n.State.Yaw = Movement.YawOf(d.Normalized());
+            }
+            n.State.Velocity = Vector2.Zero;
+            b.BeginAction(m.Duration);
+            _npcActing.Add(n.Id);
+            NpcActionsStarted++;
+            Outbox.Add(new Outgoing(0, new PacketWriter(Msg.ActionStart).Int(n.Id).Byte((byte)m.Id).Float(m.Duration)
+                .Float(n.State.Yaw).Vec3(new Vector3(target.X, Sim.Map.HeightAt(target), target.Y)), true));
+        }
+        else if (b.Current != NpcBrain.Mode.Acting && _npcActing.Remove(n.Id))
+            Outbox.Add(new Outgoing(0, new PacketWriter(Msg.ActionEnd).Int(n.Id).Bool(!b.Fleeing), true));
+    }
+
     private void MissionsTick(double now)
     {
         if (Actions.Count == 0) return;

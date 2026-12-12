@@ -13,6 +13,8 @@ public enum ClientStatus { Offline, Connecting, Online, Reconnecting }
 public sealed class MatchStatusInfo
 {
     public int MatchId;
+    /// <summary>Segundos até a porta da cabana abrir (o Caçador começa trancado lá dentro).</summary>
+    public float DoorLockLeft;
     public float TimeLeft;
     public int Round;
     public int Rounds;
@@ -424,7 +426,7 @@ public partial class GameClient : Node
                 var st = new MatchStatusInfo
                 {
                     MatchId = r.Int(), TimeLeft = r.Float(), Round = r.Int(), Rounds = r.Int(),
-                    IntermissionLeft = r.Float(), Winner = (Winner)r.Byte(), NpcHits = r.Int(), ReceivedAt = Now,
+                    IntermissionLeft = r.Float(), Winner = (Winner)r.Byte(), NpcHits = r.Int(), DoorLockLeft = r.Float(), ReceivedAt = Now,
                 };
                 int n = r.Count(NetConfig.MaxClientsPerServer);
                 for (int i = 0; i < n; i++) st.Players[r.Int()] = (r.Float(), r.Float(), r.Bool());

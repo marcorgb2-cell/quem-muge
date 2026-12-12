@@ -378,7 +378,7 @@ public partial class GameServer : Node
             var m = room.Match;
             float inter = room.IntermissionUntil is double until ? (float)Math.Max(0, until - Now) : -1f;
             var w = new PacketWriter(Msg.MatchStatus).Int(room.MatchId).Float(m.TimeLeft).Int(room.Round).Int(room.Settings.Rounds)
-                .Float(inter).Byte((byte)m.Winner).Int(m.NpcHits);
+                .Float(inter).Byte((byte)m.Winner).Int(m.NpcHits).Float(m.DoorLockLeft);
             var list = room.Members.Where(x => x.Info.PlayingAs is Team.Animal or Team.Hunter).ToList();
             w.Int(list.Count);
             foreach (var x in list)

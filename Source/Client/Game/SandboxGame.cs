@@ -86,7 +86,7 @@ public partial class SandboxGame : Node3D
             light.HourSource = () => h;
         }
         if (_args.ContainsKey("porta-aberta"))
-            foreach (var d in FindChildren("*", nameof(CabinDoor), true, false)) ((CabinDoor)d).ForceOpen = true;
+            foreach (var d in GetTree().GetNodesInGroup(CabinDoor.DoorGroup)) ((CabinDoor)d).ForceOpen = true;
         if (_args.TryGetValue("screenshot", out var shot)) _ = CaptureAndQuit(shot, int.Parse(_args.GetValueOrDefault("frames", "90")));
     }
 

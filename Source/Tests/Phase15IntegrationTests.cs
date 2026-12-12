@@ -68,7 +68,7 @@ public static class Phase15IntegrationTests
             var d = aim - eye;
             float len = d.Length();
             var dir = d / len;
-            bool blocked = map.Obstacles.Any(o => MatchRules.RayCylinder(eye, dir, o.Position, o.Radius, -100, 100, out float t) && t < len);
+            bool blocked = map.Obstacles.Any(o => MatchRules.RayCylinder(eye, dir, WorldMap.SolidCenter(o), o.Radius, -100, 100, out float t) && t < len);
             for (float s = 0.5f; s < len && !blocked; s += 0.5f) { var q = eye + dir * s; blocked = q.Y < map.HeightAt(q.X, q.Z); }
             if (blocked) continue;
             hunter.State.Position = hp;
